@@ -17,6 +17,9 @@ class AracHatasi(Exception):
     """Kullanıcıya/modele gösterilecek, anlaşılır hata."""
 
 
+MUTABAKAT_DURUMLARI = ["Eşleşti", "Tarih farkı", "Tutar farkı", "Sadece bizde", "Sadece karşı tarafta"]
+
+
 @dataclass
 class Oturum:
     df: pd.DataFrame
@@ -24,6 +27,58 @@ class Oturum:
     bicimler: dict[str, str] = field(default_factory=dict)
     # Uygulanan adımlar; tarif olarak kaydedilebilir.
     adimlar: list[dict[str, Any]] = field(default_factory=list)
+    # Toplam satırı tabloda saklanmaz; {"sutunlar": [...], "etiket": "TOPLAM"} olarak tutulur ve
+    # her gösterimde güncel veriden yeniden hesaplanır. Böylece sıralama/filtre onu bozamaz.
+    toplam: dict[str, Any] | None = None
+    # Karşılaştırma için yüklenen diğer dosyalar: "dosya2" -> tablo
+    ekler: dict[str, pd.DataFrame] = field(default_factory=dict)
+    # "dosya2" -> "banka_ekstresi.xlsx" (kullanıcıya göstermek için)
+    ek_adlari: dict[str, str] = field(default_factory=dict)
+    # Son mutabakatın sütun bilgileri (Özet sayfası için)
+    mutabakat: dict[str, str] | None = None
+
+    def toplam_satiri(self) -> dict[str, Any] | None:
+        if not self.toplam:
+            return None
+        sutunlar = [s for s in self.toplam["sutunlar"] if s in self.df.columns]
+        if not sutunlar:
+            return None
+        satir: dict[str, Any] = {s: round(float(_sayiya_cevir(self.df[s]).sum()), 6) for s in sutunlar}
+        etiket_sutunu = next((s for s in self.df.columns if s not in sutunlar), None)
+        if etiket_sutunu is not None:
+            satir[etiket_sutunu] = self.toplam.get("etiket") or "TOPLAM"
+        return satir
+
+    def cikti(self) -> pd.DataFrame:
+        """Gösterilecek/indirilecek tablo: veri + (varsa) güncel toplam satırı."""
+        satir = self.toplam_satiri()
+        if satir is None:
+            return self.df
+        return pd.concat([self.df, pd.DataFrame([satir])], ignore_index=True)
+
+    def sayfalar(self) -> dict[str, pd.DataFrame]:
+        """Excel'e yazılacak sayfalar. Mutabakat yapıldıysa Özet ve durum sayfaları eklenir."""
+        sayfalar = {"Sonuç": self.cikti()}
+        if self.mutabakat and "Durum" in self.df.columns:
+            sayfalar["Özet"] = self.mutabakat_ozeti()
+            for durum in MUTABAKAT_DURUMLARI:
+                parca = self.df[self.df["Durum"] == durum]
+                if len(parca):
+                    sayfalar[durum[:31]] = parca.reset_index(drop=True)
+        return sayfalar
+
+    def mutabakat_ozeti(self) -> pd.DataFrame:
+        m = self.mutabakat or {}
+        satirlar = []
+        for durum in MUTABAKAT_DURUMLARI:
+            parca = self.df[self.df["Durum"] == durum]
+            satir = {"Durum": durum, "Kayıt sayısı": len(parca)}
+            for etiket, sutun in (("Bizdeki tutar", m.get("tutar")), ("Karşıdaki tutar", m.get("karsi_tutar")),
+                                  ("Fark", "Fark")):
+                if sutun in parca.columns:
+                    satir[etiket] = round(float(_sayiya_cevir(parca[sutun]).sum()), 2)
+            satirlar.append(satir)
+        return pd.DataFrame(satirlar)
 
 
 @dataclass
@@ -123,6 +178,10 @@ def tablo_bilgisi(o: Oturum) -> str:
     for s in o.df.columns:
         ornek = o.df[s].dropna().head(3).tolist()
         satirlar.append(f"- {s} ({o.df[s].dtype}): örnek {ornek}")
+    if o.toplam:
+        satirlar.append(f"En altta toplam satırı var ({', '.join(o.toplam['sutunlar'])}); otomatik güncellenir.")
+    if o.ekler:
+        satirlar.append("Karşılaştırma için diğer dosyalar var; `tablolari_listele` ile görebilirsin.")
     return "\n".join(satirlar)
 
 
@@ -307,12 +366,20 @@ def grupla_topla(o: Oturum, grup_sutunlari: list[str], toplanacak_sutunlar: list
 )
 def toplam_satiri_ekle(o: Oturum, sutunlar: list[str], etiket: str = "TOPLAM") -> str:
     _sutun_kontrol(o.df, sutunlar)
-    satir: dict[str, Any] = {s: _sayiya_cevir(o.df[s]).sum() for s in sutunlar}
-    etiket_sutunu = next((s for s in o.df.columns if s not in sutunlar), None)
-    if etiket_sutunu is not None:
-        satir[etiket_sutunu] = etiket
-    o.df = pd.concat([o.df, pd.DataFrame([satir])], ignore_index=True)
-    return "Toplam satırı eklendi: " + ", ".join(f"{k}={v:,.2f}" for k, v in satir.items() if k in sutunlar)
+    o.toplam = {"sutunlar": list(sutunlar), "etiket": etiket}
+    satir = o.toplam_satiri() or {}
+    return (
+        "Toplam satırı eklendi (tablonun en altında durur, sonraki işlemlerde otomatik güncellenir): "
+        + ", ".join(f"{k}={v:,.2f}" for k, v in satir.items() if k in sutunlar)
+    )
+
+
+@arac("toplam_satirini_kaldir", "Tablonun altındaki toplam satırını kaldırır.")
+def toplam_satirini_kaldir(o: Oturum) -> str:
+    if not o.toplam:
+        return "Tabloda toplam satırı yok."
+    o.toplam = None
+    return "Toplam satırı kaldırıldı."
 
 
 # --------------------------------------------------------------------------- #
@@ -346,3 +413,7 @@ def bicim_ayarla(o: Oturum, sutunlar: list[str], bicim: str) -> str:
             o.df[s] = _sayiya_cevir(o.df[s])
         o.bicimler[s] = bicim
     return f"{', '.join(sutunlar)} → {bicim} biçimi."
+
+
+# Çoklu dosya araçlarını kaydet (döngüsel içe aktarma olmasın diye en sonda).
+from . import coklu  # noqa: E402,F401

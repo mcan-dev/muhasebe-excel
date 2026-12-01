@@ -42,9 +42,9 @@ def kaydet(ad: str, adimlar: list[dict], aciklama: str = "", bicimler: dict | No
     return yol
 
 
-def uygula(tarif: dict, df: pd.DataFrame) -> Oturum:
-    """Tarifi yapay zeka olmadan, adım adım uygular."""
-    oturum = Oturum(df=df.copy())
+def uygula(tarif: dict, df: pd.DataFrame, ekler: dict | None = None, ek_adlari: dict | None = None) -> Oturum:
+    """Tarifi yapay zeka olmadan, adım adım uygular. `ekler`: karşılaştırma dosyaları (dosya2, dosya3...)."""
+    oturum = Oturum(df=df.copy(), ekler=dict(ekler or {}), ek_adlari=dict(ek_adlari or {}))
     for i, adim in enumerate(tarif.get("adimlar", []), start=1):
         try:
             calistir(oturum, adim["arac"], adim.get("parametreler", {}))

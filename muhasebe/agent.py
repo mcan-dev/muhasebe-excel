@@ -24,7 +24,12 @@ Kullanıcı Türkçe talimat verir; sen verilen araçları çağırarak tabloyu 
 
 Kurallar:
 - Hesap yapma, rakam uydurma. Her değişikliği mutlaka bir araç çağırarak yap.
+- SADECE kullanıcının istediğini yap. İstenmeyen ek adım (toplam satırı, sıralama, yuvarlama,
+  biçim vb.) ekleme; faydalı olacağını düşünüyorsan özette öner.
 - Sütun adlarını tablodaki haliyle, birebir kullan. Emin değilsen önce `tablo_bilgisi` çağır.
+- Birden fazla dosya varsa diğerleri `tablo` parametresiyle (dosya2, dosya3...) kullanılır.
+  Karşılaştırma/mutabakatta hangi sütunların eşleştiğinden emin değilsen önce `tablolari_listele`
+  ile bak; yine emin olamazsan kullanıcıya sor.
 - Formüllerde sütun adlarını ters tırnakla yaz: `Tutar` * 0.20
 - İşi küçük adımlara böl ve sırayla uygula. Bir araç hata verirse mesajı oku ve düzelterek tekrar dene.
 - Talimat belirsizse tahmin yürütme; ne kastedildiğini Türkçe sor.
@@ -55,11 +60,14 @@ class AjanSonucu:
 class TarifDuzenleyici:
     """Tarifin adım listesini değiştirir; her değişikliği orijinal tabloda doğrular."""
 
-    def __init__(self, tarif: dict, orijinal: pd.DataFrame):
+    def __init__(self, tarif: dict, orijinal: pd.DataFrame, ekler: dict | None = None,
+                 ek_adlari: dict | None = None):
         self.tarif = copy.deepcopy(tarif)
         self.tarif.setdefault("adimlar", [])
         self.orijinal = orijinal
-        self.sonuc: Oturum = uygula(self.tarif, orijinal)
+        self.ekler = ekler or {}
+        self.ek_adlari = ek_adlari or {}
+        self.sonuc: Oturum = uygula(self.tarif, orijinal, self.ekler, self.ek_adlari)
 
     @property
     def adimlar(self) -> list[dict]:
@@ -78,7 +86,7 @@ class TarifDuzenleyici:
     def _dogrula_ve_uygula(self, yeni_adimlar: list[dict], mesaj: str) -> str:
         deneme = {**self.tarif, "adimlar": yeni_adimlar}
         try:
-            sonuc = uygula(deneme, self.orijinal)
+            sonuc = uygula(deneme, self.orijinal, self.ekler, self.ek_adlari)
         except RuntimeError as e:
             raise AracHatasi(f"Değişiklik uygulanmadı, tarif bu haliyle çalışmıyor: {e}") from e
         self.tarif["adimlar"] = yeni_adimlar
@@ -183,10 +191,15 @@ def calistir_ajan(
 
     istemci = ollama.Client(host=host)
     sutunlar = ", ".join(f"{s} ({oturum.df[s].dtype})" for s in oturum.df.columns)
+    if oturum.ekler:
+        sutunlar += "\n\nKarşılaştırma için diğer dosyalar:\n" + "\n".join(
+            f"- {ad} ({oturum.ek_adlari.get(ad, ad)}): {len(t)} satır. Sütunlar: {', '.join(map(str, t.columns))}"
+            for ad, t in oturum.ekler.items()
+        )
     mesajlar = gecmis if gecmis is not None else []
 
     if mevcut_tarif:
-        duzenleyici = TarifDuzenleyici(mevcut_tarif, oturum.df)
+        duzenleyici = TarifDuzenleyici(mevcut_tarif, oturum.df, oturum.ekler, oturum.ek_adlari)
         semalar = duzenleyici.semalar()
         if not mesajlar:
             mesajlar.append({"role": "system", "content": TARIF_SISTEM_MESAJI})
@@ -237,8 +250,8 @@ def calistir_ajan(
             mesajlar.append({"role": "tool", "content": sonuc, "tool_name": ad})
 
     if duzenleyici is not None:
-        oturum.df = duzenleyici.sonuc.df
-        oturum.bicimler = duzenleyici.sonuc.bicimler
+        s = duzenleyici.sonuc
+        oturum.df, oturum.bicimler, oturum.toplam, oturum.mutabakat = s.df, s.bicimler, s.toplam, s.mutabakat
         oturum.adimlar = duzenleyici.adimlar
     return AjanSonucu(yanit=yanit_metni, olaylar=olaylar)
 

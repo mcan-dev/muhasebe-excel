@@ -29,7 +29,7 @@ def test_hatali_degisiklik_geri_alinir():
 def test_ekle_sil_tasi():
     d = TarifDuzenleyici(TARIF, DF)
     d.calistir("adim_ekle", {"sira": 3, "arac": "toplam_satiri_ekle", "parametreler": {"sutunlar": ["Tutar"]}})
-    assert d.sonuc.df["Tutar"].iloc[-1] == 30
+    assert d.sonuc.cikti()["Tutar"].iloc[-1] == 30
     d.calistir("adim_tasi", {"sira": 1, "yeni_sira": 3})
     assert d.adimlar[-1]["arac"] == "sutun_sil"
     d.calistir("adim_sil", {"sira": 3})

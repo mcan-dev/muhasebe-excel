@@ -44,7 +44,7 @@ def test_guvensiz_formul_reddedilir(oturum, formul):
 def test_turkce_sayi_cevirme():
     o = Oturum(df=pd.DataFrame({"Tutar": ["1.234,50", "₺10,00"]}))
     calistir(o, "toplam_satiri_ekle", {"sutunlar": ["Tutar"]})
-    assert o.df["Tutar"].iloc[-1] == pytest.approx(1244.5)
+    assert o.cikti()["Tutar"].iloc[-1] == pytest.approx(1244.5)
 
 
 def test_filtre_ve_grupla(oturum):
@@ -76,8 +76,8 @@ def test_ornek_tarif_ve_excel_yazma(tmp_path):
     })
     tarif = next(t for t in recipes.listele() if t["ad"].startswith("Örnek"))
     o = recipes.uygula(tarif, df)
-    assert o.df["Genel Toplam"].iloc[-1] == pytest.approx(175.0)  # 120 (tekrar silindi) + 55
-    veri = excel_io.yaz(o.df, o.bicimler, tmp_path / "s.xlsx")
+    assert o.cikti()["Genel Toplam"].iloc[-1] == pytest.approx(175.0)  # 120 (tekrar silindi) + 55
+    veri = excel_io.yaz(o.cikti(), o.bicimler, tmp_path / "s.xlsx")
     assert veri[:2] == b"PK"
 
 
