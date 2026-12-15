@@ -5,3 +5,6 @@ venv/
 cikti/
 .pytest_cache/
 ~$*.xlsx
+~$*.docx
+*.zip
+paketler/

@@ -3,12 +3,22 @@ import os
 from pathlib import Path
 
 PROJE_KOKU = Path(__file__).resolve().parent.parent
-TARIF_KLASORU = Path(os.getenv("MUHASEBE_TARIF_KLASORU", PROJE_KOKU / "recipes"))
-CIKTI_KLASORU = Path(os.getenv("MUHASEBE_CIKTI_KLASORU", PROJE_KOKU / "cikti"))
 
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-# 16 GB RAM için 7-8B, 4-bit model önerilir. Ayarlardan değiştirilebilir.
 MODEL = os.getenv("MUHASEBE_MODEL", "qwen3:8b")
-MAKS_AJAN_ADIMI = int(os.getenv("MUHASEBE_MAKS_ADIM", "12"))
-# Modelin "düşünme" modu. CPU'da çok yavaşlattığı için varsayılan kapalı.
+# Bir talimat için modelin en fazla kaç araç çağrısı turu yapabileceği
+MAKS_AJAN_ADIMI = int(os.getenv("MUHASEBE_MAKS_ADIM", "30"))
+# Modelin bağlam penceresi (token). 8 GB ekran kartında modelin tamamen
+# ekran kartına sığması için 12K; daha fazla bellek varsa artırılabilir.
+BAGLAM = int(os.getenv("MUHASEBE_BAGLAM", "12288"))
+# Modelin "düşünme" modu: daha iyi plan, ama daha yavaş.
 DUSUNME = os.getenv("MUHASEBE_DUSUNME", "0") == "1"
+# Görsel (fotoğraf, ekran görüntüsü, taranmış PDF) okumak için yerel görsel model
+GORSEL_MODEL = os.getenv("MUHASEBE_GORSEL_MODEL", "qwen2.5vl:7b")
+# Tek bir model çağrısı için en fazla bekleme (saniye)
+ZAMAN_ASIMI = int(os.getenv("MUHASEBE_ZAMAN_ASIMI", "300"))
+# Sohbet geçmişinden modele verilen son tur sayısı
+GECMIS_TUR = int(os.getenv("MUHASEBE_GECMIS_TUR", "8"))
+# Sayfa yenilenince çalışmanın geri yüklenmesi için kayıt klasörü. Bilerek OneDrive DIŞINDA (kullanıcı klasörü):
+# veriler buluta senkronize olmasın.
+KAYIT_KLASORU = Path(os.getenv("MUHASEBE_KAYIT_KLASORU", str(Path.home() / ".muhasebe_asistani")))

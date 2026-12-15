@@ -1,0 +1,15 @@
+[browser]
+# Kullanım istatistiği gönderilmesin (veri bilgisayardan çıkmaz)
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+maxUploadSize = 200
+# Sadece bu bilgisayardan erişilsin (ağdaki diğer bilgisayarlar açamasın)
+address = "localhost"
+
+[theme]
+base = "light"
+primaryColor = "#1f6feb"
