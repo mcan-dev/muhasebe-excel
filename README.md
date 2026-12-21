@@ -171,8 +171,6 @@ Python kodu yapar. Modelin yanılabileceği noktalara deterministik korumalar ko
 - **KDV:** Hakediş ve dağıtım, kullanıcı aksini söylemedikçe KDV hariç tutar üzerinden yapılır.
 - **Sütun adları:** Muhasebede eşanlamlı sütun adları tanınır (Gider Türü ↔ Masraf Tipi, Fatura No ↔ Belge No…).
 
-Kabul ölçütleri ve geliştirme turlarının ayrıntısı [`DURUM.md`](DURUM.md) dosyasındadır.
-
 ---
 
 ## Örnek dosyalar ve test
@@ -296,5 +294,4 @@ scripts/                Test ve örnek veri üreticileri
 ornek_veriler/          Hayali örnek dosyalar ve test paketi
 kurulum/                Kurulum ve paketleme betikleri
 .streamlit/config.toml  Yalnızca localhost, kullanım istatistiği kapalı, Türkçe dostu tema
-DURUM.md                Kabul ölçütleri ve geliştirme turları
 ```

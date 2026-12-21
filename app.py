@@ -207,6 +207,11 @@ with st.sidebar:
             "yazılır.\n\n"
             "Çalışmanız bu bilgisayara otomatik kaydedilir; sayfayı yenileseniz de kaldığınız yerden devam "
             "edersiniz.")
+    _servis, _yuklu = model_durumu()
+    _model_durum = "hazır" if _servis and _yuklu else ("yüklü değil" if _servis else "servis kapalı")
+    st.caption(f"{'🟢' if _servis and _yuklu else '🔴'} Yapay zekâ modeli: **{config.MODEL}** · {_model_durum}",
+               help="Bu bilgisayarda çalışan yerel model. Değiştirmek için MUHASEBE_MODEL ayarını verip "
+                    "uygulamayı yeniden başlatın (README → Ayarlar).")
 
 
 # --------------------------------------------------------------------------- #
