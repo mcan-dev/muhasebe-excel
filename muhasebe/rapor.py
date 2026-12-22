@@ -71,6 +71,16 @@ def _ad_getir(df: pd.DataFrame, tanim: pd.DataFrame, anahtar: dict[str, str], ge
     return sonuc, not_
 
 
+def _kodun_adi(kod: str, df: pd.DataFrame, c: Calisma) -> str | None:
+    """'Birim Kodu' → 'Birim Adı' (veride ya da bir tanım sayfasında varsa)."""
+    if not kelimeler(kod) & {"kod", "kodu"}:
+        return None
+    hedef = (kelimeler(kod) - {"kod", "kodu"}) | {"adi"}
+    if len(hedef) < 2:
+        return None
+    return next((s for t in (df, *c.sayfalar.values()) for s in t.columns if kelimeler(s) == hedef), None)
+
+
 def _otomatik_getir(df: pd.DataFrame, gerekli: list[str], c: Calisma, kaynaklar: list[str]) -> tuple[pd.DataFrame, list[str]]:
     """Veride olmayan sütunları, ortak anahtar sütunu olan başka bir sayfadan getirir."""
     notlar = []
@@ -199,6 +209,16 @@ def rapor_olustur(
         df, not_ = _ad_getir(df, c.sayfalar[tanim_adi], anahtar, getir, tanim_adi)
         if not_:
             notlar.append(not_)
+    # 'Birim Kodu' → 'Harcama Birimi' gibi, kod olmayan bir başlığa kod sütunu verilmişse adı olan sütunu kullan
+    for kod, baslik in list(sutun_adlari.items()):
+        ad_s = _kodun_adi(kod, df, c) if "kod" not in ascii_anahtar(baslik) else None
+        if ad_s is None or ad_s in sutun_adlari:
+            continue
+        sutun_adlari = {(ad_s if k == kod else k): v for k, v in sutun_adlari.items()}
+        ters_adlar[baslik] = ad_s
+        satirlar = list(dict.fromkeys(ad_s if ascii_anahtar(s) == ascii_anahtar(kod) else s for s in satirlar))
+        siralama = [ad_s if ascii_anahtar(s) == ascii_anahtar(kod) else s for s in siralama] if siralama else siralama
+        notlar.append(f"'{baslik}' için '{kod}' yerine '{ad_s}' kullanıldı")
     gerekli = satirlar + degerler + (siralama or []) + [ters_adlar.get(s, s) for s in sablon
                                                         if s not in (sira_adi, toplam_sutunu)]
     df, oto = _otomatik_getir(df, gerekli, c, adlar)
@@ -338,6 +358,8 @@ def rapor_olustur(
             notlar.append(f"boş bırakılan sütunlar: {', '.join(bos)}")
 
     # 6) Yaz, biçimle, toplam
+    if c.madde:  # yazıdaki madde onaydan sonra ayrıca sorulmadan uygulanır: var olan sayfanın üzerine yazma
+        hedef_sayfa = c.yeni_tablo_adi(hedef_sayfa, "Rapor")
     hedef = c.yaz(hedef_sayfa, df)
     para = [p for p in para if p in df.columns and pd.api.types.is_numeric_dtype(df[p])]
     c.bicimler[hedef] = {p: "para" for p in para}

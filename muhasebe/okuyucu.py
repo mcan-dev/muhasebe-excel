@@ -14,13 +14,17 @@ GORSEL_UZANTILARI = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 DESTEKLENEN = sorted(EXCEL_UZANTILARI | GORSEL_UZANTILARI | {".csv", ".pdf", ".docx", ".txt"})
 
 
-def dosya_ekle(calisma: Calisma, dosya_adi: str, veri: bytes) -> str:
-    """Dosyayı türüne göre ekler, kullanıcıya gösterilecek kısa mesaj döner."""
+def dosya_ekle(calisma: Calisma, dosya_adi: str, veri: bytes, bos_olabilir: bool = False) -> str:
+    """Dosyayı türüne göre ekler, kullanıcıya gösterilecek kısa mesaj döner. `bos_olabilir`: verisi olmayan Excel de
+    açılır (başka bir dosyanın özeti içine yazılabilsin diye)."""
     uzanti = Path(dosya_adi).suffix.lower()
     kok = Path(dosya_adi).stem
     if uzanti in (".xlsx", ".xlsm"):
         from .excel_okuyucu import excel_oku as kaynakli_oku
         okunan, donusumler = kaynakli_oku(veri, dosya_adi)
+        if not okunan and bos_olabilir:
+            calisma.dosyalar[dosya_adi] = veri
+            return f"{kok}: boş Excel dosyası"
         if not okunan:
             raise AracHatasi("Excel dosyasında veri içeren sayfa bulunamadı.")
         calisma.dosyalar[dosya_adi] = veri
@@ -95,6 +99,7 @@ def _sayfalari_ekle(calisma: Calisma, kok: str, sayfalar: dict[str, pd.DataFrame
         if kaynaklar and ad in kaynaklar:
             from .calisma import tablo_imzasi
             kaynaklar[ad].imza = tablo_imzasi(df)
+            kaynaklar[ad].acilis_adi = hedef
             calisma.kaynaklar[hedef] = kaynaklar[ad]
         eklenen.append(f"'{hedef}' ({len(df)} satır)")
     if calisma.aktif is None and calisma.sayfalar:

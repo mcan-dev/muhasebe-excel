@@ -168,11 +168,16 @@ _TR_ALFABE = "0123456789aâbcçdefgğhıiîjklmnoöprsştuüûvyz"
 _TR_SIRA = {ch: chr(0x100 + i) for i, ch in enumerate(_TR_ALFABE)}
 
 
+def tr_sira(deger) -> str:
+    """Tek bir değerin Türkçe sıralama anahtarı ('03.2', 'Çelik')."""
+    return "".join(_TR_SIRA.get(ch, ch) for ch in tr_kucuk(str(deger)))
+
+
 def tr_sira_anahtari(seri: pd.Series) -> pd.Series:
     """sort_values(key=...) için Türkçe alfabetik sıralama anahtarı (Ç, Ğ, İ, Ö, Ş, Ü doğru yerde)."""
     if not metin_mi(seri):
         return seri
-    return seri.map(lambda v: v if not isinstance(v, str) else "".join(_TR_SIRA.get(ch, ch) for ch in tr_kucuk(v)))
+    return seri.map(lambda v: tr_sira(v) if isinstance(v, str) else v)
 
 
 _KOD_KELIMELERI = {"no", "nu", "numara", "numarasi", "kod", "kodu", "vkn", "tckn", "tc", "iban", "sicil", "telefon",

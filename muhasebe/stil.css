@@ -1,0 +1,115 @@
+/* Muhasebe Asistanı arayüz stili.
+   Ölçüler (boşluk, köşe, gölge, yazı) Mantine varsayılan temasından; renkler ui-ux-pro-max "Invoice & Billing Tool"
+   paletinden uyarlandı. Dışarıdan yazı tipi ya da dosya yüklenmez. */
+:root {
+  --lacivert: #1E3A5F; --mavi: #2563EB; --yesil: #047857; --kirmizi: #B91C1C; --kehribar: #92400E;
+  --metin: #0F172A; --soluk: #475569; --cizgi: #E4E7EB; --zemin: #F8FAFC; --acik: #F1F3F5;
+  --golge: 0 1px 3px rgba(0,0,0,.05), 0 1px 2px rgba(0,0,0,.08); --kose: 8px;
+}
+.block-container {padding: 1.5rem 1.5rem .75rem; max-width: 1080px;}
+[data-testid="stHeader"] {background: transparent;}
+.ikon {font-family: "Material Symbols Rounded"; font-size: 1.2rem; line-height: 1; font-weight: 400; flex: none;
+  letter-spacing: normal; text-transform: none; white-space: nowrap; font-feature-settings: "liga"; user-select: none;}
+button {cursor: pointer;}
+button:disabled {cursor: not-allowed;}
+button:focus-visible {outline: 2px solid var(--mavi) !important; outline-offset: 2px;}
+[data-testid="stButton"] button, [data-testid="stPopover"] button {min-height: 2.6rem; font-weight: 600;}
+
+/* Başlık */
+h1.baslik {font-size: 1.6rem !important; line-height: 1.35; font-weight: 700; margin: 0 0 .5rem; padding: 0; color: var(--metin);
+  overflow-wrap: anywhere;}
+.alt-baslik {color: var(--soluk); font-size: .92rem; margin: -.4rem 0 1rem;}
+
+/* Kenar çubuğu */
+section[data-testid="stSidebar"] {width: 304px !important; min-width: 304px !important;}
+[data-testid="stSidebarHeader"] {height: 2.5rem; padding-bottom: 0; margin-bottom: 0;}
+.marka {display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem;}
+.marka b {display: block; font-size: 1.02rem; line-height: 1.3; color: var(--metin);}
+.marka small {display: block; color: var(--soluk); font-size: .78rem;}
+.logo {display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--lacivert);
+  color: #fff; flex: none;}
+.bolum {font-size: .8rem; font-weight: 600; color: var(--soluk); margin: .25rem 0 .75rem;}
+.klasor-karti, .is-listesi {margin-bottom: 1rem; border: 1px solid var(--cizgi); border-radius: var(--kose); background: #fff;
+  padding: .75rem; box-shadow: var(--golge);}
+.klasor-adi {display: flex; gap: .5rem; align-items: flex-start; color: var(--lacivert); font-size: .92rem;
+  line-height: 1.4; overflow-wrap: anywhere;}
+.klasor-karti ul, .is-listesi ul {list-style: none; margin: .6rem 0 0; padding: 0;}
+.klasor-karti li, .is-listesi li {display: flex; align-items: flex-start; gap: .5rem; margin: 0; padding: .3rem 0;
+  font-size: .86rem; line-height: 1.4; color: var(--metin);}
+.dosyalar {max-height: 14rem; overflow-y: auto; border-top: 1px solid var(--cizgi); padding-top: .4rem !important;}
+.dosyalar .ikon {font-size: 1.1rem;} .dosyalar .tablo {color: var(--yesil);} .dosyalar .yazi {color: var(--mavi);}
+.dosyalar .ad {flex: 1; min-width: 0; overflow-wrap: anywhere;}
+.rozet {font-size: .72rem; font-weight: 600; color: var(--yesil); background: #ECFDF5; border-radius: 999px;
+  padding: .1rem .5rem; white-space: nowrap;}
+.bos {margin: .5rem 0 0; color: var(--soluk); font-size: .86rem;}
+.is-listesi .ust {display: flex; justify-content: space-between; font-size: .88rem; color: var(--metin);}
+.is-listesi .ust span {color: var(--soluk); font-variant-numeric: tabular-nums;}
+.cubuk {height: 6px; border-radius: 999px; background: var(--acik); margin-top: .5rem; overflow: hidden;}
+.cubuk i {display: block; height: 100%; background: var(--yesil); border-radius: 999px; transition: width .3s ease;}
+.is-listesi .madde {flex: 1; min-width: 0; overflow-wrap: anywhere;}
+.is-listesi .durum {font-size: .76rem; color: var(--soluk); white-space: nowrap; line-height: 1.6;}
+.is-listesi .ikon {font-size: 1.1rem; color: #64748B;}
+.is-listesi .tamam .ikon, .is-listesi .tamam .durum {color: var(--yesil);}
+.is-listesi .suruyor .ikon, .is-listesi .suruyor .durum {color: var(--mavi);}
+.is-listesi .suruyor .ikon {animation: don 1s linear infinite;}
+.is-listesi .hata .ikon, .is-listesi .hata .durum {color: var(--kirmizi);}
+.son-tarih {display: flex; align-items: center; gap: .4rem; border-top: 1px solid var(--cizgi); margin-top: .4rem;
+  padding-top: .5rem; font-size: .84rem; color: var(--soluk);}
+.son-tarih .ikon {font-size: 1.1rem; color: var(--soluk) !important;} .son-tarih b {color: var(--metin);}
+.model {display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; font-size: .8rem; color: var(--soluk);}
+.model b {color: var(--metin);} .model i {width: 8px; height: 8px; border-radius: 50%; background: var(--yesil);}
+.model.kapali i {background: var(--kirmizi);}
+
+/* Karşılama */
+.kart {border: 1px solid var(--cizgi); border-radius: var(--kose); padding: 1.1rem; background: #fff; height: 100%;
+  box-shadow: var(--golge);}
+.kart .no {display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #EFF4FB;
+  color: var(--lacivert); font-weight: 700; font-size: .88rem; margin-bottom: .6rem;}
+.kart h4 {margin: 0 0 .3rem; padding: 0; font-size: 1.02rem;}
+.kart p {margin: 0; color: var(--soluk); font-size: .9rem; line-height: 1.55;}
+
+/* Sohbet */
+/* Sohbet kutusu ekran yüksekliğine uyar: yazma alanı ve onay düğmeleri hep görünür kalır */
+[data-testid="stLayoutWrapper"]:has(> .st-key-sohbet), .st-key-sohbet {height: calc(100vh - 360px) !important;
+  min-height: 300px;}
+.st-key-sohbet {background: #fff; box-shadow: var(--golge);}
+[data-testid="stChatMessage"] {background: transparent; padding: .6rem .25rem; gap: .75rem;}
+[data-testid="stChatMessage"] p, [data-testid="stChatMessage"] li {font-size: .96rem; line-height: 1.6;}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {background: #EFF4FB;
+  border-radius: var(--kose); padding: .6rem .75rem;}
+[data-testid="stChatMessageAvatarCustom"] {background: var(--lacivert); border-color: var(--lacivert);}
+[data-testid="stChatMessageAvatarCustom"] span {color: #fff !important;}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [data-testid="stChatMessageAvatarCustom"] {
+  background: #fff; border-color: #C7D2E3;}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [data-testid="stChatMessageAvatarCustom"] span {
+  color: var(--lacivert) !important;}
+
+[data-testid="stChatInput"] > div {background: #fff; border: 1px solid #C7D2E3;}
+[data-testid="stChatInput"]:focus-within > div {border-color: var(--mavi);}
+
+[data-testid="stChatMessage"] ol {padding-left: 1.4rem; margin-bottom: .75rem;}
+[data-testid="stChatMessage"] li {margin: .2rem 0; padding-left: .2rem;}
+[data-testid="stChatMessage"] li::marker {color: var(--soluk); font-weight: 600;}
+[data-testid="stButton"] button:not(:disabled) {transition: background-color .15s ease, border-color .15s ease;}
+[data-testid="stButton"] button[kind="secondary"]:hover:not(:disabled) {border-color: var(--lacivert);
+  background: #EFF4FB; color: var(--lacivert);}
+[data-testid="stButton"] button p, [data-testid="stPopover"] button p {white-space: nowrap;}
+@media (max-width: 900px) {[data-testid="stButton"] button p {white-space: normal; line-height: 1.25;}}
+
+/* Onay */
+.onay-karti {margin-bottom: 1rem; display: flex; gap: .75rem; align-items: center; border: 1px solid #FCD34D; background: #FFFBEB;
+  border-radius: var(--kose); padding: .7rem .9rem; color: var(--kehribar);}
+.onay-karti .ikon {font-size: 1.5rem;} .onay-karti b {display: block; line-height: 1.4;}
+.onay-karti span:not(.ikon) {font-size: .88rem;}
+
+@keyframes don {to {transform: rotate(360deg);}}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {animation: none !important; transition: none !important;}
+}
+
+/* Yazma kutusunun yanındaki düğme (Geri al / Durdur) kutuyla aynı yükseklikte */
+.st-key-geri_tek button, .st-key-durdur button, [data-testid="stMain"] [data-testid="stPopover"] button {
+  min-height: 3.55rem;}
+.baglanti {display: flex; gap: .5rem; align-items: flex-start; font-size: .86rem; margin-bottom: .5rem;}
+.baglanti span:not(.ikon) {min-width: 0; overflow-wrap: anywhere;} .baglanti .ikon {font-size: 1.05rem; color: var(--mavi);}
+.baglanti small {display: block; color: var(--soluk);}

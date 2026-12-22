@@ -162,6 +162,8 @@ def excel_oku(veri: bytes, dosya_adi: str) -> tuple[list[tuple[str, pd.DataFrame
 
     sonuc, donusumler, pycel_gerekli = [], [], []
     for ws_f in wb_f.worksheets:
+        if ws_f.title == "İşlem Kaydı":  # asistanın kendi kayıt sayfası: tablo olarak okunmaz, yazarken korunur
+            continue
         ws_v = wb_v[ws_f.title]
         if ws_f.max_row < 1 or ws_f.max_column < 1:
             continue

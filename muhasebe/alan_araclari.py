@@ -15,7 +15,7 @@ from .calisma import Calisma
 from .onay import kimlik_sutunu, satir_tanimi, tutar_sutunu
 from .tools import SoruGerekli, _SAYFA, _STR, _STR_LISTE, _KOSUL, _sonuc, arac
 from .yardimci import (AracHatasi, kod_sutunu_mu, ascii_anahtar, sayiya_cevir, sutun_bul, sutunlari_bul, tr_kucuk, tr_sayi,
-                       tr_sira_anahtari)
+                       tr_sira)
 
 KURUS = Decimal("0.01")
 
@@ -193,6 +193,8 @@ def satirlari_tasi(c: Calisma, kosul: str, hedef_sayfa: str, gerekce: str, sayfa
     m = _maske(df, kosul, ad)
     if not m.any():
         raise _uyan_yok_hatasi(df, kosul)
+    # Model maddenin tamamını gerekçe diye yazabiliyor ('X gerekçesiyle birlikte ... taşınacaktır.')
+    gerekce = re.sub(r"\s+gerekçesi(?:yle|\b).*?(?:cak|cek)t[ıi]r\W*$", "", str(gerekce), flags=re.S).strip().rstrip(".")
     if not str(gerekce).strip():
         raise SoruGerekli("Taşınan satırlara hangi gerekçeyi yazayım?")
     tasinan = df[m].copy()
@@ -217,7 +219,7 @@ def satirlari_tasi(c: Calisma, kosul: str, hedef_sayfa: str, gerekce: str, sayfa
 def _anahtari_istekten_bul(c: Calisma, df: pd.DataFrame, grup: str, dagitilacak_norm: str):
     """İstek metninde 'X ... oranında/göre' diye geçen kategori değerini bulur (ör. Masraf Tipi = Personel).
     Yalnızca tek bir aday varsa döner."""
-    istek = ifade._sadelestir(c.son_istek or "")
+    istek = ifade._sadelestir(c.istek_metni())
     if not istek:
         return None
     adaylar = set()
@@ -315,7 +317,7 @@ def oransal_dagit(c: Calisma, dagitilacak: str, anahtar_kosul: str | None = None
         if not hedef_listesi:
             raise AracHatasi("Pay alacak proje (hedef) bulunamadı.")
     else:
-        hedef_listesi = sorted(df.loc[anahtar_m, grup].dropna().unique(), key=tr_sira_anahtari)
+        hedef_listesi = sorted(df.loc[anahtar_m, grup].dropna().unique(), key=tr_sira)
     agirlik = {h: sum((D(v) for v in df.loc[anahtar_m & df[grup].eq(h), tutar]), Decimal("0")) for h in hedef_listesi}
     if sum(agirlik.values()) == 0:
         raise AracHatasi("Dağıtım anahtarının toplamı sıfır; dağıtım yapılamaz.")
@@ -423,7 +425,7 @@ def icmal_olustur(c: Calisma, kirilimlar: list[str], sayfa: str | None = None, d
         mevcut = toplamlar.setdefault(anahtar, [Decimal("0")] * len(deger))
         for j, d in enumerate(deger):
             mevcut[j] += D(satir[d])
-    anahtarlar = sorted(toplamlar, key=lambda k: tuple(tr_sira_anahtari(str(x)) for x in k))
+    anahtarlar = sorted(toplamlar, key=lambda k: tuple(tr_sira(x) for x in k))
     satirlar = []
     onceki_ilk = None
     for k in anahtarlar:
@@ -434,7 +436,7 @@ def icmal_olustur(c: Calisma, kirilimlar: list[str], sayfa: str | None = None, d
     if ara_toplam and len(grup) > 1 and onceki_ilk is not None:
         satirlar.append(_ara_toplam_satiri(grup, deger, onceki_ilk, toplamlar))
     sonuc = pd.DataFrame(satirlar, columns=grup + deger)
-    hedef = c.yaz(hedef_sayfa, sonuc)
+    hedef = c.yaz(c.yeni_tablo_adi(hedef_sayfa, "İcmal"), sonuc)
     # Genel toplam: ara toplam satırları hariç
     genel = {d: kurus(sum((v[j] for v in toplamlar.values()), Decimal("0"))) for j, d in enumerate(deger)}
     c.toplamlar[hedef] = {"sutunlar": deger, "etiket": "GENEL TOPLAM", "haric_etiket": "Ara Toplam"}
@@ -448,12 +450,22 @@ def icmal_olustur(c: Calisma, kirilimlar: list[str], sayfa: str | None = None, d
 
 
 def _istenmeyen_suzme_kontrol(c: Calisma, kosul: str) -> None:
-    """Sadece isteneni yap: koşuldaki değerler (ör. 'Hizmet') istekte geçmiyorsa süzme uydurulmuş demektir."""
+    """Sadece isteneni yap: koşuldaki değerler (ör. 'Hizmet') istekte geçmiyorsa süzme uydurulmuş demektir. Metin
+    değeri olmayan koşulda (ör. `Tevkifat` > 0) istekte sütunun adı, bir sayı ya da süzme ifadesi aranır."""
     if not c.son_istek:
         return
-    istek = ifade._sadelestir(c.son_istek)
+    istek = ifade._sadelestir(re.sub(r"^PLAN ADIMI[^:]*:", "", c.istek_metni()))
     degerler = re.findall(r"'([^']+)'|\"([^\"]+)\"", kosul)
     uydurma = [a or b for a, b in degerler if ifade._sadelestir(a or b)[:5] not in istek]
+    # 'tutarlar üzerinden' bir süzme değildir ('100.000 üzeri' öyledir); yıl ancak koşulda da geçiyorsa süzmedir
+    sayi_var = any(not re.fullmatch(r"20\d\d", n) or n in kosul for n in re.findall(r"\d+", istek))
+    if not degerler and not sayi_var and not re.search(
+            r"\b(sadece|yalnız|(üzeri|üstü|altı)(nde|nda)?(ki)?\b|aşan|geçen|büyük|küçük|fazla|en az|en çok|"
+            r"eksi|negatif|pozitif|sıfır|boş|dolu|dışında|olmayan)", istek):
+        # Model sütun adını ters tırnaksız da yazabiliyor: Tevkifat != 0
+        adlar = re.findall(r"`([^`]+)`", kosul) or [
+            k for k in re.findall(r"[^\W\d]\w*", kosul) if k.lower() not in ("and", "or", "not", "in")]
+        uydurma = [s for s in adlar if ifade._sadelestir(s)[:5] not in istek]
     if uydurma:
         raise AracHatasi(f"Muhasebeci böyle bir süzme istemedi ({', '.join(uydurma)}). kosul parametresini "
                          "KALDIRIP tüm satırlarla tekrar çağır.")
@@ -625,7 +637,7 @@ def hakedis_hesapla(c: Calisma, oranlar, sayfa: str | None = None, grup_sutunu: 
         not_ = (f" Not: '{tutar}' KDV dahil olduğu için hakediş KDV hariç '{kdv_haric}' üzerinden hesaplandı "
                 "(KDV maliyet değildir); KDV dahil isterseniz belirtin.")
         tutar = kdv_haric
-    gruplar = sorted(df[grup].dropna().unique(), key=lambda g: tr_sira_anahtari(str(g)))
+    gruplar = sorted(df[grup].dropna().unique(), key=lambda g: tr_sira(g))
     satirlar, ozet = [], []
     for g in gruplar:
         taban = kurus(sum((D(v) for v in df.loc[df[grup] == g, tutar]), Decimal("0")))
@@ -641,7 +653,7 @@ def hakedis_hesapla(c: Calisma, oranlar, sayfa: str | None = None, grup_sutunu: 
         satirlar.append(satir)
         ozet.append(f"- {g}: {' + '.join(adimlar)} = hakediş {tl(ara)}")
     sonuc = pd.DataFrame(satirlar)
-    hedef = c.yaz(hedef_sayfa, sonuc)
+    hedef = c.yaz(c.yeni_tablo_adi(hedef_sayfa, "Hakediş"), sonuc)
     sayisal = [s for s in sonuc.columns if s != grup]
     c.toplamlar[hedef] = {"sutunlar": sayisal, "etiket": "TOPLAM"}
     c.bicimler.setdefault(hedef, {}).update({s: "sayi" for s in sayisal})
@@ -695,7 +707,7 @@ def tablo_karsilastir(c: Calisma, sayfa1: str, sayfa2: str, anahtar: list[str], 
                          "Durum": durum})
     sonuc = pd.DataFrame(satirlar)
     sonuc = sonuc.sort_values("Durum", key=lambda s: s.map({"Tutar farklı": 0}).fillna(1), kind="stable")
-    hedef = c.yaz(hedef_sayfa, sonuc.reset_index(drop=True))
+    hedef = c.yaz(c.yeni_tablo_adi(hedef_sayfa, "Karşılaştırma"), sonuc.reset_index(drop=True))
     sayim = sonuc["Durum"].value_counts().to_dict()
     return (f"'{hedef}' sayfası hazırlandı: " + ", ".join(f"{k}: {v}" for k, v in sayim.items()) +
             f". Toplam fark {tl(sum((D(v) for v in sonuc['Fark']), Decimal('0')))}.")
@@ -735,7 +747,7 @@ def donem_karsilastir(c: Calisma, sayfa: str | None = None, tarih_sutunu: str | 
     if grup:
         g = sutun_bul(df, grup, ad)
         calisma_df["grup"] = df[g].values
-        gruplar = sorted(calisma_df["grup"].dropna().unique(), key=lambda x: tr_sira_anahtari(str(x)))
+        gruplar = sorted(calisma_df["grup"].dropna().unique(), key=lambda x: tr_sira(x))
     donemler = calisma_df.drop_duplicates("Dönem").sort_values("_sira")["Dönem"].tolist()
     satirlar = []
     for gr in gruplar:
@@ -749,5 +761,5 @@ def donem_karsilastir(c: Calisma, sayfa: str | None = None, tarih_sutunu: str | 
                 Decimal("0.01"), ROUND_HALF_UP))
             satirlar.append(satir)
             onceki = toplam
-    hedef = c.yaz(hedef_sayfa, pd.DataFrame(satirlar))
+    hedef = c.yaz(c.yeni_tablo_adi(hedef_sayfa, "Dönem Karşılaştırma"), pd.DataFrame(satirlar))
     return _sonuc(c, hedef, f"Dönem karşılaştırması '{hedef}' sayfasına yazıldı ({len(donemler)} dönem).", 6)

@@ -1,6 +1,6 @@
 """Elle test için hayali (sahte) dosyalardan oluşan test paketi üretir: ornek_veriler/test_paketi/
 
-Her senaryo ayrı klasördedir; TEST_REHBERI.md ne yükleneceğini, ne yazılacağını ve beklenen sonuçları anlatır.
+TEST_REHBERI.md hangi klasörün seçileceğini, ne yazılacağını ve beklenen sonuçları anlatır.
 Beklenen rakamlar bu betikte hesaplanır (elle yazılmaz).
 
 Kullanım: python scripts/test_paketi_olustur.py
@@ -13,9 +13,6 @@ import sys
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
-
-from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill
 
 KOK = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KOK / "scripts"))
@@ -93,80 +90,20 @@ def yazi_fotografi(pdf_yolu: Path, hedef: Path) -> None:
     arka.convert("RGB").save(hedef, "JPEG", quality=85)
 
 
-MUTABAKAT_MUHASEBE = [  # Fatura No, Tarih, Tedarikçi, Tutar (KDV dahil ödenecek)
-    ("F-001", "05.01.2026", "Anka Elektronik", 144000),
-    ("F-002", "12.01.2026", "Toros Metal", 102000),
-    ("F-003", "20.01.2026", "Bilge Yazılım", 288000),
-    ("F-005", "03.02.2026", "Ege Danışmanlık", 72000),
-    ("F-006", "10.02.2026", "Toros Metal", 180000),
-    ("F-007", "14.02.2026", "Ege Danışmanlık", 19800),
-    ("F-009", "25.02.2026", "Bilge Yazılım", 114000),
-    ("F-010", "02.03.2026", "Kuzey Lojistik", 33000),
-]
-MUTABAKAT_BANKA = [  # Belge No, İşlem Tarihi, Karşı Taraf, Tutar — 3 bilinçli fark
-    ("F-001", "06.01.2026", "ANKA ELEKTRONIK A.S.", 144000),
-    ("F-002", "13.01.2026", "TOROS METAL LTD", 102000),
-    ("F-003", "21.01.2026", "BILGE YAZILIM", 287000),       # 1.000 TL eksik ödenmiş
-    ("F-005", "04.02.2026", "EGE DANISMANLIK", 72000),
-    ("F-006", "11.02.2026", "TOROS METAL LTD", 180000),
-    # F-007 bankada yok (henüz ödenmemiş)
-    ("F-009", "26.02.2026", "BILGE YAZILIM", 114000),
-    ("F-010", "03.03.2026", "KUZEY LOJISTIK", 33000),
-    ("F-099", "31.03.2026", "BANKA MASRAFI", 150),          # yalnızca bankada
-]
-
-
-def mutabakat_kitabi() -> Workbook:
-    wb = Workbook()
-    for ad, satirlar, basliklar in [
-        ("Muhasebe Kayıtları", MUTABAKAT_MUHASEBE, ["Fatura No", "Tarih", "Tedarikçi", "Tutar"]),
-        ("Banka Ekstresi", MUTABAKAT_BANKA, ["Belge No", "İşlem Tarihi", "Karşı Taraf", "Tutar"]),
-    ]:
-        ws = wb.active if wb.active.title == "Sheet" else wb.create_sheet()
-        ws.title = ad
-        ws.append(basliklar)
-        for h in ws[1]:
-            h.font = Font(bold=True, color="FFFFFF")
-            h.fill = PatternFill("solid", fgColor="1F4E78")
-        for s in satirlar:
-            ws.append([s[0], k._tarih(s[1]), s[2], s[3]])
-        for satir in ws.iter_rows(min_row=2):
-            satir[1].number_format = "DD.MM.YYYY"
-            satir[3].number_format = "#,##0.00"
-        for harf, gen in zip("ABCD", (12, 14, 26, 16)):
-            ws.column_dimensions[harf].width = gen
-    return wb
-
-
 # --------------------------------------------------------------------------- #
 def main() -> None:
     if PAKET.exists():
         shutil.rmtree(PAKET)
-    s1, s2, s3, s4 = (PAKET / d for d in ("1_bakanlik_yazisi", "2_farkli_sutunlar", "3_banka_mutabakati",
-                                          "4_buyuk_dosya"))
-    for d in (s1, s2, s3, s4):
-        d.mkdir(parents=True)
+    s1 = PAKET / "1_bakanlik_yazisi"
+    s1.mkdir(parents=True)
 
-    # Senaryo 1: ana senaryo, yazının 4 farklı hali
+    # Yazının 4 farklı hali
     k.giderler_kitabi(k.GIDERLER).save(s1 / "giderler_2026.xlsx")
     yazi = k.yazi_metni()
     k.docx_yaz(yazi, s1 / "bakanlik_yazisi.docx")
     k.pdf_yaz(yazi, s1 / "bakanlik_yazisi.pdf")
     k.taranmis_pdf_yaz(s1 / "bakanlik_yazisi.pdf", s1 / "bakanlik_yazisi_taranmis.pdf")
     yazi_fotografi(s1 / "bakanlik_yazisi.pdf", s1 / "bakanlik_yazisi_foto.jpg")
-
-    # Senaryo 2: sütun adları/sırası, kodlar ve oranlar farklı
-    k.giderler_kitabi(k.IKINCI_SET, sayfa_adi="Masraf Listesi", baslik="ASELSAN PROJE MASRAFLARI - NİSAN/MAYIS",
-                      sutunlar=k.IKINCI_SUTUNLAR, sira=k.IKINCI_SIRA, bos_satir_sayisi=2, ozet=True,
-                      kodlar=("ASL-10", "ASL-20", "GENEL"), yuzde_kdv=True).save(s2 / "masraflar_nisan_mayis.xlsx")
-    k.docx_yaz(k.yazi_metni(k.IKINCI_MADDELER, son_tarih="29.05.2026", konu="Proje Masraflarının Düzenlenmesi"),
-               s2 / "talimat_yazisi.docx")
-
-    # Senaryo 3: banka mutabakatı
-    mutabakat_kitabi().save(s3 / "mutabakat_ocak_mart.xlsx")
-
-    # Senaryo 4: büyük dosya
-    k.buyuk_kitap().save(s4 / "giderler_5000_satir.xlsx")
 
     (PAKET / "TEST_REHBERI.md").write_text(rehber(), encoding="utf-8")
     print("Üretildi:")
@@ -177,7 +114,6 @@ def main() -> None:
 
 def rehber() -> str:
     b1 = beklenen(k.GIDERLER, ["SSB-01", "SSB-02"], Decimal("0.9"), Decimal("0.06"), Decimal("0.10"))
-    b2 = beklenen(k.IKINCI_SET, ["ASL-10", "ASL-20"], Decimal("0.7"), Decimal("0.05"), Decimal("0.12"))
     aylar = aylik_toplamlar(k.GIDERLER)
 
     def dagitim(b, projeler):
@@ -196,15 +132,23 @@ def rehber() -> str:
     return f"""# Muhasebe Asistanı – Elle Test Rehberi
 
 Bu klasördeki tüm dosyalar **hayalidir**; gerçek kurum, kişi veya tutar içermez. Uygulamayı açın
-(http://localhost:8599), her senaryoya **🧹 Yeni iş başlat** ile temiz başlayın.
+(http://localhost:8599), her denemeye **Yeni iş başlat** ile temiz başlayın.
 
-Dosyaları sol menüdeki alana sürükleyebilir ya da sohbet kutusundaki **📎** ile ekleyebilirsiniz.
+Asistan seçilen **klasördeki dosyaları yerinde değiştirir**. Bu yüzden denemeden önce `1_bakanlik_yazisi`
+klasörünü başka bir yere (ör. Belgeler) **kopyalayın** ve uygulamada **Klasör seç** ile kopyayı seçin. En hızlı yol
+karşılama ekranındaki **Örnek klasörle dene** düğmesidir.
+
+Klasörde yazının dört hali var. Klasörde birden fazla yazı olduğunda asistan hangisini kullanacağını
+sorar; denemek istediğiniz hali mesajda anın (ör. "bakanlık yazısı taranmış olana göre…") ya da kopyada yalnızca
+birini bırakın.
+
+Sonuçları Excel'de dosyayı açarak kontrol edin; yapılanlar "İşlem Kaydı" sayfasında yazılıdır.
 
 ---
 
-## Senaryo 1 – Bakanlık yazısı (ana senaryo) · `1_bakanlik_yazisi/`
+## Bakanlık yazısı · `1_bakanlik_yazisi/`
 
-**Yükleyin:** `giderler_2026.xlsx` + yazının **bir** hali.
+**Klasörde:** `giderler_2026.xlsx` + yazının **bir** hali.
 - `bakanlik_yazisi.pdf`: normal PDF.
 - `bakanlik_yazisi.docx`: Word.
 - `bakanlik_yazisi_taranmis.pdf`: taranmış, metin katmanı yok; OCR ile okunur.
@@ -217,16 +161,16 @@ Excel'in özellikleri:
 - F-002 iki kez girilmiş (mükerrer).
 - Ayrıca SUMIFS formüllü bir "Özet" sayfası var.
 
-### 1a. Yazı özeti
+### a. Yazı özeti
 **Yazın:** `Yazıyı özetle, bizden ne isteniyor?`
 
 **Beklenen:** 6 madde ve son tarih **18.12.2026** listelenir; hiçbir şey değişmez.
 
-### 1b. Hepsini tek mesajla
-**Yazın:** `Yazıda istenenlerin hepsini yap` → plan için **Onayla** → her silme/taşıma/dağıtımda **Onayla**.
+### b. Hepsini tek mesajla
+**Yazın:** `Yazıda istenenlerin hepsini yap` → maddeleri inceleyip **bir kez Onayla**; maddeler ayrıca sorulmadan sırayla uygulanır.
 
 **Beklenen:**
-1. **Mükerrer:** Önce "1 satır silinecek: F-002" diye sorar; onaydan sonra 13 satır kalır.
+1. **Mükerrer:** Ayrıca sormadan F-002 silinir; 13 satır kalır.
 2. **Kabul Edilmeyen sayfası:** Yalnızca **{", ".join(b1["kabul_edilmeyen"])}**, gerekçesiyle.
 3. **GENEL dağıtımı** ({tr(b1["genel"])} TL, Personel oranında):
 {dagitim(b1, ["SSB-01", "SSB-02"])}
@@ -237,14 +181,14 @@ Excel'in özellikleri:
 
 En sonda kontrol özeti "6 maddeden 6" der.
 
-### 1c. Excel'i indirip kontrol edin (**⬇ Excel olarak indir**)
+### c. Excel'i açıp kontrol edin
 - "Giderler" sayfasının 1. satırındaki başlık ve 3. satırdaki sütun adları yerinde.
 - KDV ve Toplam hücreleri hâlâ **formül** (ör. `=F4*G4`).
 - "Özet" sayfasındaki SUMIFS formülleri duruyor ve dağıtım sonrası rakamları gösteriyor.
 - Yeni sayfalar var: Kabul Edilmeyen, GENEL Dağıtımı, İcmal, Tevkifat Listesi, Hakediş.
 - **İşlem Kaydı** sayfasında her adım (ne, hangi madde, kaç satır) yazılı.
 
-### 1d. Tek tek istekler (yeni iş başlatıp yalnızca Excel'i yükleyerek)
+### d. Tek tek istekler (yeni iş başlatıp yalnızca Excel'in bulunduğu yeni bir kopya klasörle)
 | Yazın | Beklenen |
 |---|---|
 | `Mükerrer faturaları sil` | Onay sorar; F-002'den biri silinir |
@@ -253,69 +197,18 @@ En sonda kontrol özeti "6 maddeden 6" der.
 | `Hizmet alımlarına 9/10 tevkifat hesapla` | Oran mesajda olduğu için hesaplar |
 | `Projelere kâr ekleyip hakediş bul` | **Tek soru** sorar (oranlar yok) |
 
-### 1e. Geri al ve güvenlik
-- Herhangi bir adımdan sonra **↩ Geri al**: tablo bir önceki hale döner.
+### e. Geri al ve güvenlik
+- İş bitince **Geri al** → **Hepsini geri al (6 işlem)**: Excel dosyası ilk haline döner (klasörde yedek dosyası
+  oluşmaz). **Yalnızca sonuncu** seçilirse sadece Hakediş sayfası kalkar, öteki işlemler dosyada kalır.
 - `Matrahı 1000'den büyük olanları sil`: Tümünü sileceği için **yapmaz**.
 - `Matrahı 50.000'den büyük olanları sil`: Onay ister ve "%… etkileniyor" diye **ayrıca uyarır**; **Vazgeç**'e basın.
 
 ---
 
-## Senaryo 2 – Farklı sütun adları ve oranlar · `2_farkli_sutunlar/`
-
-**Yükleyin:** `masraflar_nisan_mayis.xlsx` + `talimat_yazisi.docx`.
-
-Excel'in özellikleri:
-- Sütun adları ve sırası farklı (Belge No, Firma Adı, Masraf Tipi, Tutar (KDV Hariç), KDV %).
-- Başlık 4. satırda.
-- BN-1002 mükerrer; BN-1005'in tutarı metin.
-
-Yazıdaki oranlar: tevkifat **7/10**, genel yönetim **%5**, kâr **%12**. Son tarih **29.05.2026**.
-
-**Yazın:** `Yazıdaki maddelerin hepsini uygula` → onaylar.
-
-**Beklenen:**
-- **Mükerrer:** {", ".join(b2["mukerrer"])} silinir.
-- **Kabul edilmeyen:** {", ".join(b2["kabul_edilmeyen"])}.
-- **GENEL dağıtımı** ({tr(b2["genel"])} TL):
-{dagitim(b2, ["ASL-10", "ASL-20"])}
-- **Tevkifat:** {tevkifat(b2)}.
-- **Hakediş:**
-{hakedis(b2, ["ASL-10", "ASL-20"])}
-
----
-
-## Senaryo 3 – Banka mutabakatı · `3_banka_mutabakati/`
-
-**Yükleyin:** `mutabakat_ocak_mart.xlsx`. İki sayfası var: "Muhasebe Kayıtları" (Fatura No) ve "Banka Ekstresi"
-(Belge No).
-
-**Yazın:** `Muhasebe kayıtlarıyla banka ekstresini fatura numarasına göre karşılaştır, farkları bul`
-
-**Beklenen** "Karşılaştırma" sayfası, 3 fark:
-- **F-003:** Tutar farklı; muhasebe 288.000,00, banka 287.000,00, fark **1.000,00**.
-- **F-007:** Sadece muhasebede (19.800,00, henüz ödenmemiş).
-- **F-099:** Sadece bankada (150,00, banka masrafı).
-- Diğer 6 kayıt: Aynı.
-
----
-
-## Senaryo 4 – Büyük dosya · `4_buyuk_dosya/`
-
-**Yükleyin:** `giderler_5000_satir.xlsx` (5.020 satır).
-
-**Yazın:** `Mükerrer kayıtları sil` → onay.
-
-**Beklenen:**
-- **20** mükerrer satır listelenir; "dikkat" uyarısı çıkmaz (%20'nin altında).
-- Onaydan sonra 5.000 satır kalır; işlem birkaç saniye sürer, ilerleme görünür.
-
-**Sonra yazın:** `Proje ve gider türü bazında icmal hazırla`.
-
----
-
 ## Neye dikkat edin
-- **Rakamlar:** Sohbette yazan her rakam, indirilen Excel'de birebir aynı olmalı.
-- **Onaysız değişiklik yok:** Silme, taşıma, dağıtım onaysız yapılmamalı.
+- **Rakamlar:** Sohbette yazan her rakam, klasördeki Excel'de birebir aynı olmalı.
+- **Onaysız değişiklik yok:** Silme, taşıma, dağıtım onaysız yapılmamalı. Yazının planını onayladıysanız
+  maddeler ayrıca sorulmadan uygulanır; bu beklenen davranıştır.
 - **Dil:** Ekranda İngilizce yazı veya teknik hata metni çıkmamalı.
 - **Kayıt:** Beklenmeyen bir şey olursa ne yazdığınızı ve ne gördüğünüzü not alın (ekran görüntüsü yeterli).
 """

@@ -61,7 +61,7 @@ ETIKETLER = {
     "oransal_dagit": "Oransal dağıtım yapıldı", "icmal_olustur": "İcmal hazırlandı",
     "tevkifat_hesapla": "Tevkifat hesaplandı", "hakedis_hesapla": "Hakediş hesaplandı",
     "tablo_karsilastir": "İki tablo karşılaştırıldı", "donem_karsilastir": "Dönem karşılaştırması yapıldı",
-    "yazi_plani": "İş listesi çıkarıldı",
+    "yazi_plani": "İş listesi çıkarıldı", "dosyaya_ozetle": "Diğer dosyaya özetlendi",
 }
 # Bu oranın üstünde satır etkileyen işlemlerde onay metnine ayrıca uyarı eklenir
 TOPLU_UYARI_ORANI = 0.20
@@ -536,8 +536,8 @@ def hesaplanan_sutun(c: Calisma, sutun: str, formul: str, sayfa: str | None = No
     else:
         etkilenen = len(df)
     df[hedef_sutun] = deger.values
-    if konum and hedef_sutun not in (c.sayfalar[ad].columns):
-        sol = sutun_bul(df, konum, ad)
+    sol = sutun_bul(df, konum, ad) if konum and hedef_sutun not in c.sayfalar[ad].columns else None
+    if sol is not None and sol != hedef_sutun:  # model bazen konum olarak yeni sütunun kendisini yazıyor
         sutunlar = [s for s in df.columns if s != hedef_sutun]
         sutunlar.insert(sutunlar.index(sol) + 1, hedef_sutun)
         df = df[sutunlar]
@@ -1076,7 +1076,7 @@ GIZLI_ARACLAR = {"kitap_bilgisi", "sayfa_sirasi", "genisten_uzuna", "yuvarla", "
 
 # Rapor aracını kaydet ve listenin başına al (modelin ilk gördüğü araç olsun)
 from . import rapor  # noqa: E402,F401
-from . import alan_araclari  # noqa: E402,F401
+from . import alan_araclari, baglanti  # noqa: E402,F401
 
 # Modelin önce gördüğü araçlar: muhasebeye özgü olanlar, sonra genel rapor aracı, sonra diğerleri
 _ONCELIKLI = ["mukerrer_sil", "satirlari_tasi", "oransal_dagit", "icmal_olustur", "tevkifat_hesapla",

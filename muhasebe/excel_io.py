@@ -1,4 +1,4 @@
-"""Çalışma kitabını .xlsx olarak yazar. Yüklenen orijinal dosyalar değiştirilmez.
+"""Çalışma kitabını .xlsx olarak yazar.
 
 Excel'den gelen sayfalar ORİJİNAL dosyanın bir kopyası üzerinde düzenlenir:
 - tablo üstündeki başlık satırları, sütun genişlikleri, biçimler, dondurulmuş bölmeler korunur,
@@ -71,18 +71,40 @@ def _hucre_degeri(v):
 # Ana giriş
 # --------------------------------------------------------------------------- #
 def yaz(calisma: Calisma, hedef: str | Path | None = None) -> bytes:
-    temel = _temel_dosya(calisma)
-    if temel is None:
+    """Tüm çalışma kitabını tek dosya olarak yazar (ilk Excel'in üzerine; diğer dosyaların sayfaları eklenir)."""
+    veri = kitap_yaz(calisma, _temel_dosya(calisma), list(calisma.sayfalar), calisma.islem_kaydi,
+                     calisma.donusumler)
+    if hedef:
+        Path(hedef).parent.mkdir(parents=True, exist_ok=True)
+        Path(hedef).write_bytes(veri)
+    return veri
+
+
+def kitap_yaz(calisma: Calisma, temel: str | None, sayfalar: list[str], kayitlar: list[dict],
+              donusumler: list[dict], acilis: str | None = None) -> bytes:
+    """Bir Excel dosyasını yazar: `temel` orijinal dosyanın kopyası üzerinde, yalnızca `sayfalar` ile.
+
+    Klasörde çalışırken her dosya ayrı yazılır: o dosyadan gelen sayfalar yerinde güncellenir, o dosyaya ait yeni
+    sayfalar (icmal, hakediş...) eklenir. Dosyada önceden 'İşlem Kaydı' varsa eski satırları korunur, yenileri eklenir.
+    `acilis`: dosya Excel'de açılınca önde duracak sayfa (son değişen); verilmezse dosyanın kendi ayarı kalır.
+    """
+    if temel is None or temel not in calisma.dosyalar:
+        temel = None
         wb = Workbook()
         wb.remove(wb.active)
     else:
         wb = load_workbook(BytesIO(calisma.dosyalar[temel]))
+    istenen = [ad for ad in sayfalar if ad in calisma.sayfalar]
+    # Tümüyle boş bir Excel'e yazılıyorsa boş 'Sayfa1' yeni tablonun yanında kalmasın
+    bos_kitap = temel is not None and all(v is None for ws in wb.worksheets for s in ws.iter_rows(values_only=True)
+                                          for v in s)
+    bos_sayfalar = list(wb.worksheets) if bos_kitap else []
     yazilan: set[str] = set()
 
     # 1) Orijinal dosyadaki sayfalar: yerinde düzenle, yeniden adlandır veya kaldır
     if temel is not None:
         orijinalden = {k.orijinal_ad: (ad, k) for ad, k in calisma.kaynaklar.items()
-                       if k.dosya == temel and ad in calisma.sayfalar}
+                       if k.dosya == temel and ad in istenen}
         tablolu_orijinaller = {k.orijinal_ad for k in calisma.kaynaklar.values() if k.dosya == temel}
         for ws in list(wb.worksheets):
             if ws.title in orijinalden:
@@ -92,37 +114,47 @@ def yaz(calisma: Calisma, hedef: str | Path | None = None) -> bytes:
                 yazilan.add(ad)
             elif ws.title in tablolu_orijinaller:
                 wb.remove(ws)  # bu sayfa çalışma kitabından silindi
-        yeni_adlar = {k.orijinal_ad: ad for ad, k in calisma.kaynaklar.items()
-                      if k.dosya == temel and ad in calisma.sayfalar}
+        # Aynı adlı sayfalar (ör. iki dosyada da 'Sayfa1') yalnız bellekte ön ek alır; dosyadaki ad değişmez
+        yeni_adlar = {k.orijinal_ad: calisma.dosyadaki_adi(ad) for ad, k in calisma.kaynaklar.items()
+                      if k.dosya == temel and ad in istenen}
         for ws in wb.worksheets:
             if ws.title in yeni_adlar and ws.title != yeni_adlar[ws.title]:
                 ws.title = yeni_adlar[ws.title]
         _formullerde_sayfa_adlarini_guncelle(wb, yeni_adlar)
 
     # 2) Yeni sayfalar ve diğer dosyalardan gelenler
-    for ad in calisma.sayfalar:
+    for ad in istenen:
         if ad in yazilan:
             continue
         if ad in wb.sheetnames:
+            bos_sayfalar = [w for w in bos_sayfalar if w.title != ad]
             wb.remove(wb[ad])
         ws = wb.create_sheet(ad[:31])
         _yeni_sayfa_yaz(ws, calisma.sayfalar[ad], calisma.bicimler.get(ad, {}), calisma.toplamlar.get(ad))
 
-    # 3) İşlem kaydı
-    if calisma.islem_kaydi or calisma.donusumler:
+    if len(wb.worksheets) > len(bos_sayfalar):
+        for ws in bos_sayfalar:
+            if ws.title not in istenen:
+                wb.remove(ws)
+
+    # 3) İşlem kaydı (dosyada önceki oturumlardan kalan satırlar korunur)
+    if kayitlar or donusumler:
+        onceki = []
         if KAYIT_SAYFASI in wb.sheetnames:
+            onceki = _onceki_kayitlar(wb[KAYIT_SAYFASI])
             wb.remove(wb[KAYIT_SAYFASI])
-        _islem_kaydi_yaz(wb.create_sheet(KAYIT_SAYFASI), calisma)
+        _islem_kaydi_yaz(wb.create_sheet(KAYIT_SAYFASI), kayitlar, donusumler, onceki)
     if not wb.worksheets:
         wb.create_sheet("Sayfa1")
+    acilis = next((w for w in wb.worksheets if w.title == calisma.dosyadaki_adi(acilis or "")[:31] and w.sheet_state == "visible"), None)
+    if acilis is not None:
+        wb.active = wb.index(acilis)
+        for ws in wb.worksheets:  # iki sayfa birlikte seçili kalırsa Excel'de yazılan ikisine birden girer
+            ws.sheet_view.tabSelected = ws is acilis
 
     tampon = BytesIO()
     wb.save(tampon)
-    veri = tampon.getvalue()
-    if hedef:
-        Path(hedef).parent.mkdir(parents=True, exist_ok=True)
-        Path(hedef).write_bytes(veri)
-    return veri
+    return tampon.getvalue()
 
 
 def _temel_dosya(calisma: Calisma) -> str | None:
@@ -205,6 +237,8 @@ def _kaynak_sayfayi_guncelle(ws, calisma: Calisma, ad: str, k: KaynakSayfa) -> N
                 h.value = Translator(f, origin=f"{harf}{sablon_r}").translate_formula(f"{harf}{r}")
             else:
                 h.value = _hucre_degeri(df[s].iloc[i])
+                if k.son_satir < ilk and s in bicimler and h.number_format == "General":  # yalnız başlıklı şablon
+                    h.number_format = BICIM_KODLARI.get(bicimler[s], "General")
             if c not in orijinal_sutunlar:
                 _stil_uygula(h, _sade_stil(sablon_satir.get(min(orijinal_sutunlar, default=1))))
                 bicim = bicimler.get(s) or otomatik_bicim(str(s), df[s])
@@ -347,14 +381,35 @@ def _bicimle(ws, df: pd.DataFrame, bicimler: dict[str, str], toplam_var: bool) -
         ws.auto_filter.ref = f"A1:{get_column_letter(ws.max_column)}{ws.max_row - (1 if toplam_var else 0)}"
 
 
-def _islem_kaydi_yaz(ws, calisma: Calisma) -> None:
-    kayitlar = []
-    for d in calisma.donusumler:
+def islem_kaydi_oku(veri: bytes) -> list[dict]:
+    """Excel dosyasındaki 'İşlem Kaydı' sayfasının satırları (daha önceki çalışmalarda yapılanlar)."""
+    try:
+        wb = load_workbook(BytesIO(veri), read_only=True)
+    except Exception:  # noqa: BLE001 - .xls / .csv / bozuk dosya: kayıt yok say
+        return []
+    try:
+        return _onceki_kayitlar(wb[KAYIT_SAYFASI]) if KAYIT_SAYFASI in wb.sheetnames else []
+    finally:
+        wb.close()
+
+
+def _onceki_kayitlar(ws) -> list[dict]:
+    satirlar = list(ws.iter_rows(values_only=True))
+    if not satirlar:
+        return []
+    basliklar = [str(b) if b is not None else "" for b in satirlar[0]]
+    return [{b: v for b, v in zip(basliklar, satir) if b} for satir in satirlar[1:]
+            if any(v not in (None, "") for v in satir)]
+
+
+def _islem_kaydi_yaz(ws, kayitlar_: list[dict], donusumler: list[dict], onceki: list[dict] | None = None) -> None:
+    kayitlar = [{**k, "Zaman": k.get("Zaman") or ""} for k in (onceki or [])]
+    for d in donusumler:
         kayitlar.append({"Zaman": "", "Madde": "", "İşlem": "Metin tutar sayıya çevrildi", "Sayfa": d["sayfa"],
                          "Etkilenen Satır": 1,
                          "Açıklama": f"{d['harf']}{d['satir']} hücresindeki '{d['eski']}' yazısı sayı olarak "
                                      f"kaydedildi ({d['sutun']})"})
-    kayitlar += calisma.islem_kaydi
+    kayitlar += kayitlar_
     df = pd.DataFrame([{**{s: k.get(s, "") for s in KAYIT_SUTUNLARI}, "Sıra": i}
                        for i, k in enumerate(kayitlar, start=1)], columns=KAYIT_SUTUNLARI)
     for c, s in enumerate(KAYIT_SUTUNLARI, start=1):

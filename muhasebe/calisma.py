@@ -6,6 +6,7 @@ durumun bir kopyası alınır; böylece "geri al" bir önceki tura döner.
 from __future__ import annotations
 
 import copy
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -45,6 +46,7 @@ class KaynakSayfa:
     sutunlar: dict[str, int]        # sütun adı -> Excel sütun numarası
     formuller: dict[str, tuple[int, str]] = field(default_factory=dict)  # sütun -> (şablon satırı, formül)
     alt_satirlar: list[int] = field(default_factory=list)  # verinin altındaki toplam satırları
+    acilis_adi: str = ""            # açıldığında çalışma kitabında aldığı ad (iki dosyada aynı ad varsa ön ekli)
     imza: str = ""                  # okunduğu andaki içerik imzası (dokunulmayan sayfa aynen kalsın diye)
 
 
@@ -56,7 +58,7 @@ def _oran_sutunu(sutun) -> bool:
 
 def tablo_imzasi(df: pd.DataFrame) -> str:
     try:
-        icerik = int(pd.util.hash_pandas_object(df.astype(str), index=False).sum())
+        icerik = int(pd.util.hash_pandas_object(df.astype(str).reset_index(drop=True)).sum())  # satır sırası da sayılır
     except Exception:  # noqa: BLE001
         icerik = hash(df.to_csv())
     return f"{list(df.columns)}|{df.shape}|{icerik}"
@@ -81,6 +83,10 @@ class Calisma:
     donusumler: list[dict[str, Any]] = field(default_factory=list)
     # "İşlem Kaydı" sayfası: ne, neden, kaç satır, hangi madde
     islem_kaydi: list[dict[str, Any]] = field(default_factory=list)
+    # Sayfa -> ait olduğu dosya (Excel'den okunanlar ve başka bir dosyaya yazılmak üzere hazırlananlar)
+    sayfa_dosyasi: dict[str, str] = field(default_factory=dict)
+    # Birbirine bağlı dosyalar: kaynak değişince özeti yeniden hesaplanır (baglanti.py)
+    baglantilar: list[dict[str, Any]] = field(default_factory=list)
     # Onay bekleyen işlem: {"arac", "parametreler", "ozet", "madde"}
     bekleyen: dict[str, Any] | None = None
     # Yazıdan çıkarılan iş planı (planlayici.Plan)
@@ -92,6 +98,27 @@ class Calisma:
     onizleme: str | None = field(default=None, repr=False)
     kayit: dict[str, Any] | None = field(default=None, repr=False)
     _tur_kopyasi_alindi: bool = field(default=False, repr=False)
+
+    def __setstate__(self, durum: dict) -> None:  # bu alanlardan önceki kayıtlar da açılsın
+        self.__dict__.update({"sayfa_dosyasi": {}, "baglantilar": [], **durum})
+
+    # ------------------------------------------------------------------ #
+    # Sayfa ↔ dosya
+    # ------------------------------------------------------------------ #
+    def sayfa_dosyasini_bul(self, sayfa: str) -> str | None:
+        k = self.kaynaklar.get(sayfa)
+        return k.dosya if k is not None else self.sayfa_dosyasi.get(sayfa)
+
+    def dosyadaki_adi(self, sayfa: str) -> str:
+        k = self.kaynaklar.get(sayfa)
+        if k is None:
+            return sayfa
+        return k.orijinal_ad if sayfa == (getattr(k, "acilis_adi", "") or k.orijinal_ad) else sayfa
+
+    def dosya_sayfasi(self, dosya: str, ad: str) -> str | None:
+        """Bir dosyadaki sayfanın çalışma kitabındaki adı (aynı adlı sayfalara dosya adı ön ek yapılabiliyor)."""
+        return next((s for s in self.sayfalar if self.sayfa_dosyasini_bul(s) == dosya
+                     and ad in (self.dosyadaki_adi(s), s)), None)
 
     # ------------------------------------------------------------------ #
     # Sayfa erişimi
@@ -138,6 +165,7 @@ class Calisma:
         del self.sayfalar[ad]
         self.bicimler.pop(ad, None)
         self.toplamlar.pop(ad, None)
+        self.sayfa_dosyasi.pop(ad, None)
         self.kaynaklar = {k: v for k, v in self.kaynaklar.items() if k != ad}
         if self.aktif == ad:
             self.aktif = next(iter(self.sayfalar), None)
@@ -148,7 +176,12 @@ class Calisma:
         if yeni != ad and any(_sadelestir(m) == _sadelestir(yeni) for m in self.sayfalar if m != ad):
             raise AracHatasi(f"'{yeni}' adında başka bir sayfa zaten var.")
         self.sayfalar = {(yeni if k == ad else k): v for k, v in self.sayfalar.items()}
-        for sozluk in (self.bicimler, self.toplamlar):
+        dosya = self.sayfa_dosyasini_bul(ad)
+        for b in self.baglantilar:
+            for taraf in ("kaynak", "hedef"):
+                if b[taraf] == dosya and b[f"{taraf}_sayfa"] in (ad, self.dosyadaki_adi(ad)):
+                    b[f"{taraf}_sayfa"] = yeni
+        for sozluk in (self.bicimler, self.toplamlar, self.sayfa_dosyasi):
             if ad in sozluk:
                 sozluk[yeni] = sozluk.pop(ad)
         if ad in self.kaynaklar:
@@ -156,6 +189,30 @@ class Calisma:
         if self.aktif == ad:
             self.aktif = yeni
         return yeni
+
+    def istek_metni(self) -> str:
+        """Şu anki isteğin kendisi. Plan adımında yalnızca o madde: mesajın devamındaki yönlendirme ve önceki
+        maddelerin sonuçları bu maddenin isteği sayılmaz."""
+        istek = self.son_istek or ""
+        return istek.splitlines()[0] if istek.startswith("PLAN ADIMI") else istek
+
+    def yeni_tablo_adi(self, ad: str, varsayilan: str) -> str:
+        """Hazırlanacak yeni tablonun sayfa adı. Dosyada baştan var olan bir sayfa (ör. formüllü 'Özet') ya da yazının
+        başka bir maddesinde hazırlanan tablo, istekte 'X sayfası' diye anılmadıkça ezilmez."""
+        def korunur(aday: str) -> bool:
+            mevcut = next((m for m in self.sayfalar if _sadelestir(m) == _sadelestir(aday)), None)
+            if mevcut is None or re.search(rf"{re.escape(_sadelestir(mevcut))}\W{{0,3}}sayfa", istek):
+                return False
+            baska_madde = bool(self.madde) and any(
+                k.get("Madde") != self.madde and mevcut in str(k.get("Sayfa", "")).split(", ")
+                for k in self.islem_kaydi)
+            return mevcut in self.kaynaklar or baska_madde
+
+        istek = _sadelestir(self.istek_metni())
+        if not korunur(ad):
+            return ad
+        adaylar = [varsayilan, *(f"{varsayilan[:27]} {i}" for i in range(2, 100))]
+        return next(a for a in adaylar if not korunur(a))
 
     def _gecerli_ad(self, ad: str) -> str:
         ad = str(ad).strip()
@@ -237,6 +294,8 @@ class Calisma:
             dosyalar=self.dosyalar,
             donusumler=list(self.donusumler),
             islem_kaydi=[dict(k) for k in self.islem_kaydi],
+            sayfa_dosyasi=dict(self.sayfa_dosyasi),
+            baglantilar=copy.deepcopy(self.baglantilar),
             plan=self.plan,  # plan ilerlemesi araç denemeleri ve geri almadan bağımsız tek nesnedir
             madde=self.madde,
             kullanici_metinleri=self.kullanici_metinleri,
@@ -248,6 +307,7 @@ class Calisma:
         self.sayfalar, self.bicimler, self.toplamlar = diger.sayfalar, diger.bicimler, diger.toplamlar
         self.aktif, self.kaynaklar, self.islem_kaydi = diger.aktif, diger.kaynaklar, diger.islem_kaydi
         self.donusumler = diger.donusumler
+        self.sayfa_dosyasi, self.baglantilar = diger.sayfa_dosyasi, diger.baglantilar
 
     def anlik(self) -> dict:
         """Değişiklik tespiti için hafif anlık görüntü (tablolar referansla tutulur; araçlar kopya üzerinde çalışır)."""
@@ -277,6 +337,21 @@ class Calisma:
             del self.gecmis[:-MAKS_GERI_AL]
             self._tur_kopyasi_alindi = True
 
+    def geri_alinacaklar(self) -> list[str]:
+        """Son onayla yapılan işlemler (en yenisi sonda). İş listesi bir kez onaylandığı için maddelerinin hepsi tek
+        birimdir; listeye bağlı olmayan bir işlem tek başına bir birimdir."""
+        sonraki, liste, plan = self.islem_kaydi, [], None
+        for onceki in reversed(self.gecmis):
+            yeni = sonraki[len(onceki.islem_kaydi):]
+            maddeli = bool(yeni) and str(yeni[-1].get("Madde") or "").startswith("Madde ")
+            if liste and (not maddeli or onceki.plan is not plan):
+                break
+            liste.append(str(yeni[-1].get("İşlem") or "Son işlem") if yeni else "Son işlem")
+            if not maddeli:
+                break
+            sonraki, plan = onceki.islem_kaydi, onceki.plan
+        return liste[::-1]
+
     def geri_al(self) -> bool:
         if not self.gecmis:
             return False
@@ -296,7 +371,8 @@ class Calisma:
             return
         uygulanan = {str(k.get("Madde", "")) for k in self.islem_kaydi}
         for a in plan.adimlar:
-            if a.durum == "tamam" and f"Madde {a.no}" not in uygulanan:
+            # Aynı tabloyu tarif eden maddeler birlikte uygulanır; kayıtta grubun ilk maddesi yazar
+            if a.durum == "tamam" and not any(f"Madde {n}" in uygulanan for n in {a.no, *getattr(a, "grup", ())}):
                 a.durum, a.sonuc = "bekliyor", ""
 
     # ------------------------------------------------------------------ #
@@ -306,15 +382,24 @@ class Calisma:
         parcalar = []
         if self.sayfalar:
             parcalar.append("ÇALIŞMA KİTABI SAYFALARI:")
+            cok_dosya = len(self.dosyalar) > 1
             for ad, df in self.sayfalar.items():
                 isaret = " (aktif)" if ad == self.aktif else ""
                 if ad in self.korunan:
                     isaret += " [korunuyor: bu mesajda değiştirilemez]"
-                parcalar.append(f"- '{ad}'{isaret}: {len(df)} satır. Sütunlar: {sutun_listesi(df)}")
+                parcalar.append(f"- '{ad}'{isaret}"
+                                + (f" ({self.sayfa_dosyasini_bul(ad)} dosyasında)"
+                                   if cok_dosya and self.sayfa_dosyasini_bul(ad) else "")
+                                + f": {len(df)} satır. Sütunlar: {sutun_listesi(df)}")
                 if ad in self.toplamlar:
                     parcalar.append(f"  (en altta toplam satırı var: {', '.join(self.toplamlar[ad]['sutunlar'])})")
         else:
             parcalar.append("Çalışma kitabında henüz sayfa yok.")
+        bos = [d for d in self.dosyalar if not any(self.sayfa_dosyasini_bul(s) == d for s in self.sayfalar)]
+        if bos:
+            parcalar.append(f"BOŞ EXCEL DOSYALARI (dosyaya_ozetle ile doldurulabilir): {', '.join(bos)}")
+        for b in self.baglantilar:
+            parcalar.append(f"BAĞLI DOSYALAR: {b['kaynak']} değişince {b['hedef']} kendiliğinden güncellenir.")
         if self.belgeler:
             parcalar.append("\nYÜKLENEN BELGELER (talimat/yazı olabilir):")
             for b in self.belgeler.values():

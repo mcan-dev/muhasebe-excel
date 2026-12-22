@@ -8,7 +8,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .yardimci import tr_kucuk
+import pandas as pd
+
+from .yardimci import AY_ADLARI, ascii_anahtar, kelimeler, tr_kucuk
 
 _TARIH = r"(\d{1,2})[./](\d{1,2})[./](\d{4})"
 _SON_TARIH_IPUCLARI = ("en geç", "en gec", "kadar", "son tarih", "son gün", "teslim", "gönderil", "iletil",
@@ -120,6 +122,7 @@ class Adim:
     belirsizlik: str | None = None
     durum: str = "bekliyor"  # bekliyor | yapiliyor | tamam | hata | atlandi
     sonuc: str = ""
+    grup: tuple[int, ...] = ()  # aynı tabloyu tarif eden maddeler (birlikte, tek tablo olarak uygulanır)
 
     @property
     def kisa(self) -> str:
@@ -167,8 +170,38 @@ _YONLENDIRME = [
 ]
 
 
-def onerilen_arac(metin: str) -> str | None:
+_DOSYA_ADI = re.compile(r"\S+\.(?:xlsx|xlsm|xls|csv|pdf|docx|txt|png|jpe?g|webp|bmp)\b", re.IGNORECASE)
+
+
+_DIGER_DOSYA = re.compile(
+    r"\b(diğer|öbür|öteki|ikinci|2\.|başka|boş|iki|2|her iki)\s+(bir\s+)?(boş\s+)?(excel|dosya|tablo)|senkron")
+_TEKE_INDIRME = re.compile(
+    r"tek(e| satır| kayıt)\w*\b.{0,30}\b(indir|düşür|topla|birleştir|olacak|olsun|yaz|getir|özetle)|tek(er)? satır|"
+    r"\b(bazında|bazlı|başına|başı)\b|\bher (kişi|personel|firma)|senkron|(kişi|personel|firma)\w* göre")
+
+
+def iki_dosya_istegi_mi(metin: str) -> bool:
+    """Mesaj iki Excel'den söz ediyor mu ('diğer excele', 'a.xlsx ... b.xlsx')?"""
+    excel = {m.group(0).lower() for m in _DOSYA_ADI.finditer(metin)
+             if m.group(0).lower().endswith((".xlsx", ".xlsm", ".xls", ".csv"))}
     k = tr_kucuk(metin)
+    uzantisiz = set(re.findall(r"(\w+)\s+(?:dosyas|excel)\w*", _DOSYA_ADI.sub(" ", k)))  # 'islemler dosyasındaki…'
+    return len(excel) >= 2 or len(uzantisiz) >= 2 or bool(_DIGER_DOSYA.search(k))
+
+
+def dosyalar_arasi_ozet_mi(metin: str) -> bool:
+    """'islemler.xlsx'teki kişileri teke indirip ozet.xlsx'e yaz': bir dosyanın kişi başına özeti diğer dosyaya."""
+    k = tr_kucuk(_DOSYA_ADI.sub(" ", metin))
+    if any(x in k for x in ("karşılaştır", "mutabakat", "eşleştir")):
+        return False
+    baska_dosyaya = "icmal" not in k and re.search(r"(dosyas[ıi]na|excel['’]?e)\s+(yaz|aktar|kaydet|işle|geçir)", k)
+    return bool((iki_dosya_istegi_mi(metin) or baska_dosyaya) and _TEKE_INDIRME.search(k))
+
+
+def onerilen_arac(metin: str) -> str | None:
+    if dosyalar_arasi_ozet_mi(metin):
+        return "dosyaya_ozetle"
+    k = tr_kucuk(_DOSYA_ADI.sub(" ", metin))  # 'harcama_icmali.pdf' adı icmal isteği değildir
     for anahtarlar, arac in _YONLENDIRME:
         if any(a in k for a in anahtarlar):
             if arac == "tablo_karsilastir" and any(d in k for d in ("dönem", "ay ", "aylık", "çeyrek")):
@@ -180,9 +213,22 @@ def onerilen_arac(metin: str) -> str | None:
 def kisa_baslik(istek: str) -> str:
     arac = onerilen_arac(istek)
     return {"mukerrer_sil": "Mükerrer kayıtlar siliniyor", "satirlari_tasi": "Satırlar taşınıyor",
+            "dosyaya_ozetle": "Diğer dosyaya özetleniyor",
             "oransal_dagit": "Giderler dağıtılıyor", "icmal_olustur": "İcmal hazırlanıyor",
             "tevkifat_hesapla": "Tevkifat hesaplanıyor", "hakedis_hesapla": "Hakediş hesaplanıyor"}.get(
         arac, istek[:50] + ("…" if len(istek) > 50 else ""))
+
+
+_MADDE_ADI = {
+    "mukerrer_sil": "Mükerrer kayıtlar", "satirlari_tasi": "Satır taşıma", "oransal_dagit": "Gider dağıtımı",
+    "icmal_olustur": "İcmal tablosu", "tevkifat_hesapla": "Tevkifat", "hakedis_hesapla": "Hakediş",
+    "dosyaya_ozetle": "Diğer dosyaya özet", "tablo_karsilastir": "Karşılaştırma", "donem_karsilastir": "Dönem karşılaştırması",
+}
+
+
+def madde_adi(istek: str) -> str:
+    """Maddenin iş listesinde ve kontrol özetinde görünen kısa adı."""
+    return _MADDE_ADI.get(onerilen_arac(istek)) or istek[:60] + ("…" if len(istek) > 60 else "")
 
 
 _PLAN_ISTEGI = re.compile(
@@ -197,11 +243,60 @@ def plan_istegi_mi(mesaj: str) -> bool:
     return any(f in k for f in ("yap", "uygula", "gerçekleştir", "hazırla", "tamamla", "başla", "işle"))
 
 
+def yaziya_uydurma_istegi_mi(mesaj: str) -> bool:
+    """'Excel'i yazıya uygun şekilde revize et', 'X.pdf'e göre düzenle': yazının tamamının uygulanması isteniyor.
+    Belirli tek bir iş ('yazıya göre tevkifat hesapla') ya da tek madde anılıyorsa bu değildir."""
+    k = tr_kucuk(mesaj)
+    yazi = re.search(r"\.(pdf|docx|txt|png|jpe?g)\b|\b(yazı|belge|talimat)", k)
+    if not yazi or "?" in mesaj or onerilen_arac(mesaj) or re.search(r"\d+\s*\.?\s*madde", k):
+        return False
+    govde = _DOSYA_ADI.sub(" ", k)
+    return bool(re.search(r"\b(uygun|göre|doğrultusunda|uyarınca|yazanlar|istenen|istediği|belirtilen|revize|uyarla|"
+                          r"uygula)", govde)
+                and re.search(r"\b(revize|düzenle|güncelle|uyarla|uygula|hazırla|yap|değiştir|düzelt|işle|getir)", govde))
+
+
 def plan_olustur(analiz: YaziAnalizi, ana_sayfa: str | None, belge: str | None, sutunlar: list[str]) -> Plan:
     adimlar = []
     for i, madde in enumerate(analiz.maddeler, start=1):
         adimlar.append(Adim(no=i, istek=madde, sayfa=ana_sayfa, belirsizlik=belirsizlik(madde)))
+    grup = tablo_grubu(analiz.maddeler)
+    for a in adimlar:
+        if a.no in grup:
+            a.grup = grup
     return Plan(adimlar=adimlar, son_tarih=analiz.son_tarih, belge=belge)
+
+
+def tablo_grubu(maddeler: list[str]) -> tuple[int, ...]:
+    """Tek bir tablonun özelliklerini (kırılım, sütunlar, sıralama, şablon) anlatan maddelerin numaraları.
+    Bunlar ayrı işler değildir: tek tek uygulanırsa her madde bir öncekinin tablosunu bozar."""
+    grup = []
+    for i, madde in enumerate(maddeler, start=1):
+        k = tr_kucuk(madde)
+        if onerilen_arac(madde) or re.search(r"ayrı (bir )?(sayfa|liste|tablo)", k):
+            continue
+        if k.startswith("tablo") or "sütun" in k or "genel toplam satırı" in k:
+            grup.append(i)
+    return tuple(grup) if len(grup) > 1 else ()
+
+
+_GENEL_KELIMELER = {"adi", "ad", "kod", "kodu", "no", "sira", "sirasi", "tutar", "tutari", "toplam", "toplami",
+                    "genel", "haric", "dahil", "ve"}
+
+
+def eksik_basliklar(sablon: list[str], sayfalar: dict[str, pd.DataFrame]) -> list[str]:
+    """Yazıdaki tablo şablonunda istenip Excel'de karşılığı olmayan başlıklar ('Harcama Birimi' ~ 'Birim Adı')."""
+    veri = {k[:5] for df in sayfalar.values() for s in df.columns for k in kelimeler(s) if k not in _GENEL_KELIMELER}
+    adlar = {ascii_anahtar(a) for a in sayfalar}
+    tarih_var = any(pd.api.types.is_datetime64_any_dtype(df[s]) for df in sayfalar.values() for s in df.columns)
+    eksik = []
+    for baslik in sablon:
+        if ascii_anahtar(baslik) in adlar or (baslik in AY_ADLARI and tarih_var):
+            continue
+        anlamli = {k[:5] for k in kelimeler(baslik) if k not in _GENEL_KELIMELER}
+        if anlamli and not anlamli & veri:
+            eksik.append(baslik)
+    return eksik
 
 
 def belirsizlik(madde: str) -> str | None:

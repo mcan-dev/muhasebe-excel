@@ -47,6 +47,7 @@ MUHASEBE ARAÇLARI (önce bunları kullan)
 - Bir grubun giderini diğerlerine bir anahtar oranında dağıtma: oransal_dagit (dagitilacak='GENEL',
   anahtar_kosul="`Gider Türü` == 'Personel'") | Kırılımlı icmal: icmal_olustur (kirilimlar=['Proje Kodu','Gider Türü'])
 - KDV tevkifatı: tevkifat_hesapla (kosul, oran='9/10') | Proje bazında hakediş: hakedis_hesapla (oranlar sırayla)
+- Bir dosyadaki kişileri teke indirip toplamlarını BAŞKA Excel dosyasına yazma, iki dosyayı bağlama: dosyaya_ozetle
 - İki tabloyu eşleştirip farkı bulma: tablo_karsilastir | Dönem karşılaştırma: donem_karsilastir
 - Oranları (KDV, tevkifat, genel yönetim, kâr) SADECE yazıdan veya kullanıcının mesajından al; yoksa tahmin etme,
   tek ve net bir soru sor.
@@ -81,7 +82,7 @@ YANITIN
   hazır bir sayfadaki en yüksek/en düşük değer için sayfa_onizle (siralama + azalan), yeni bir toplam/özet için
   sorgula, değer listesi için deger_dagilimi çalıştır ve cevabı o sonuçtan ver.
 - Sadece başarılı araç sonuçlarında gördüğün sayfaları "hazırlandı" diye bildir.
-- Rakamları Türkçe yaz (1.234,56). Excel indirme düğmesi ekranda; PDF vb. başka biçim üretme önerisinde bulunma.
+- Rakamları Türkçe yaz (1.234,56). Sonuç Excel dosyasına kaydedilir; PDF vb. başka biçim üretme önerisinde bulunma.
 - Yazının içeriğiyle ilgili sorular (ne isteniyor, başka istek var mı, son tarih ne, kime gönderilecek) araç
   gerektirmez: YAZIDAN ÇIKARILAN BİLGİLER ve belge metnine bakarak doğal, kısa ve net cevap ver; hangi maddelerin
   uygulandığını da söyle.
@@ -103,6 +104,7 @@ class Tur:
     onay_bekliyor: bool = False  # tur, kullanıcının onaylaması gereken bir işlemle bitti
     soru: bool = False           # tur, kullanıcıya sorulan tek bir soruyla bitti
     ekler: list[str] = field(default_factory=list)  # bu mesajla sohbete eklenen dosyalar
+    dosya_notu: str = ""        # klasörde çalışırken: açılan / kaydedilen dosyalar
 
 
 def _kisa(prm: dict, sinir: int = 160) -> str:
@@ -186,7 +188,7 @@ def sor(
         except Exception as e:  # zaman aşımı / bağlantı
             if "timed out" in str(e).lower() or "timeout" in type(e).__name__.lower():
                 tur.yanit = (f"Yapay zeka {config.ZAMAN_ASIMI} saniye içinde cevap vermedi. Bu ana kadar yapılan "
-                             "işlemler sağdaki tabloda duruyor. Mesajı tekrar gönderebilirsiniz.")
+                             "işlemler korunuyor. Mesajı tekrar gönderebilirsiniz.")
                 break
             raise
         m = yanit.message
@@ -248,6 +250,11 @@ def sor(
                 tur.onay_bekliyor = True
                 durdur = True
                 break
+            if basarili and ad == "dosyaya_ozetle" and ("PLAN ADIMI" in mesaj or not _BASKA_IS.search(tr_kucuk_(mesaj))):
+                # Sonuç zaten kişi kişi rakamlarıyla yazılı: modele yeniden yazdırmak yavaşlatır, hataya açıktır
+                tur.yanit = f"✅ {sonuc}"
+                durdur = True
+                break
         if durdur:
             break
     calisma.korunan = set()
@@ -256,14 +263,19 @@ def sor(
     return tur
 
 
+# Aynı mesajda iki dosyalı özet dışında bir iş daha isteniyor mu?
+_BASKA_IS = re.compile(r"\b(sonra|ardından|ayrıca|önce|sil|sırala|taşı|dağıt|tevkifat|hakediş|icmal|mükerrer|filtrele|süz)")
+
 _ALAN_ARACLARI = {"mukerrer_sil", "satirlari_tasi", "oransal_dagit", "icmal_olustur", "tevkifat_hesapla",
-                  "hakedis_hesapla"}
+                  "hakedis_hesapla", "dosyaya_ozetle"}
 
 
 def yonlendirme_hatasi(mesaj: str, ad: str) -> str | None:
     """İstek açıkça bir muhasebe işine karşılık geliyorsa (ör. dağıtım), model başka bir değiştirici araçla
     (ör. değerleri elle değiştirerek) sonucu bozamaz."""
-    beklenen = onerilen_arac(mesaj.split("\nÖnceki maddeler:")[0])
+    if mesaj.startswith("PLAN ADIMI"):  # yalnızca yazıdaki madde: ek talimattaki "taşıma" gibi kelimeler yanıltmasın
+        mesaj = mesaj.splitlines()[0]
+    beklenen = onerilen_arac(mesaj)
     if beklenen not in _ALAN_ARACLARI or ad == beklenen or ad not in ARACLAR or not ARACLAR[ad].degistirir:
         return None
     return (f"Bu istek '{ETIKETLER.get(beklenen, beklenen)}' işidir; {ad} ile yapılmaz. {beklenen} aracını uygun "

@@ -3,10 +3,12 @@
 Muhasebe biriminin Excel listelerini, bakanlıktan / üst birimden gelen yazılara göre **sohbet ederek** düzenlediği,
 **tamamen bilgisayarın içinde çalışan** yapay zekâ asistanı.
 
-Excel'inizi ve gelen yazıyı (PDF, Word ya da fotoğrafı) eklersiniz, "Yazıda istenenlerin hepsini yap" dersiniz.
-Asistan yazıdaki istekleri madde madde çıkarır ve onayınızı alır. Sonra her maddeyi sırayla uygular; silme, taşıma
-gibi adımlardan önce ne değişeceğini gösterip yeniden sorar. Sonucu, orijinal Excel'inizin formülleri ve başlıkları
-korunarak indirirsiniz.
+Excel'inizin ve gelen yazının (PDF, Word ya da fotoğrafı) bulunduğu **klasörü** bir kez seçersiniz, sonra
+"Yazıda istenenlerin hepsini yap" ya da "giderler dosyasındaki mükerrer kayıtları sil" gibi yazarsınız. Asistan
+yazıdaki istekleri madde madde çıkarır ve gösterir; siz **bir kez onaylayınca** maddelerin hepsini sırayla, ayrıca
+sormadan uygular (yalnızca yazıda olmayan bir oran gibi eksik bilgi olursa sorar). Tek tek verilen silme, taşıma gibi
+isteklerde ise önce ne değişeceğini gösterip onay ister. Onaylanan her değişiklik **hemen klasördeki Excel dosyasına
+kaydedilir**; formüller ve başlıklar korunur. **Geri al** dosyayı bir önceki haline döndürür.
 
 > **Veri bilgisayardan çıkmaz.**
 > - Yapay zekâ modeli (Ollama), metin tanıma (Windows OCR) ve tüm hesaplar yereldir.
@@ -41,7 +43,7 @@ korunarak indirirsiniz.
 **Yazıdan iş listesi**
 - Yazıdaki numaralı istekler ve **son teslim tarihi**, hiçbiri atlanmadan çıkarılır.
 - Maddelerin dışındaki talimatlar da yakalanır (ör. "en geç … tarihine kadar Bakanlığa gönderilmesi").
-- Onaydan sonra maddeler sırayla uygulanır. İlerleme "Adım 2/6" diye görünür ve **⏹ Durdur** ile durdurulabilir.
+- Onaydan sonra maddeler sırayla uygulanır. İlerleme "Adım 2/6" diye görünür ve **Durdur** ile durdurulabilir.
 - Yapılamayan, atlanan veya geri alınan maddeler için **"Kalan maddeleri uygula"** düğmesi çıkar.
 
 **Muhasebe işlemleri**
@@ -55,6 +57,7 @@ korunarak indirirsiniz.
 | KDV tevkifatı | "Hizmet ve danışmanlıkta KDV'nin 9/10'u kadar tevkifat hesapla" |
 | Hakediş (oranlar sırayla) | "Toplam gidere %6 genel yönetim, sonra %10 kâr ekleyip proje bazında hakediş bul" |
 | İki tabloyu eşleştirip fark bulma (mutabakat) | "Muhasebe kayıtlarıyla banka ekstresini fatura numarasına göre karşılaştır" |
+| Kişileri teke indirip **başka Excel'e** yazma (iki dosya bağlı kalır) | "islemler.xlsx'teki kişileri teke indir, toplamlarını ozet.xlsx dosyasına yaz" |
 | Dönem karşılaştırma | "Ocak, şubat ve mart toplamlarını karşılaştır" |
 | Genel tablo işleri | Süzme, sıralama, sütun ekleme/hesaplama, birleştirme (DÜŞEYARA), ara toplam, biçim |
 
@@ -66,20 +69,47 @@ korunarak indirirsiniz.
 - Sorular hiçbir şeyi değiştirmez.
 - Beğenmediğiniz sonucu söylersiniz; asistan **son halin üzerinden** düzeltir.
 
-**Çıktı**
-- İndirilen Excel orijinal dosyanın kopyası üzerinde düzenlenir:
+**Klasörde çalışma ve dosyaya kaydetme**
+- Uygulama seçtiğiniz **çalışma klasöründeki** dosyalarla çalışır; dosya yükleme yoktur. Klasör bir kez seçilir ve
+  sonraki açılışlarda hatırlanır.
+- Mesajda adı geçen dosya açılır: `giderler_2026.xlsx`, "giderler 2026" ya da yalnızca o dosyaya özgü bir kelime
+  ("giderlerdeki", "mutabakat dosyası") yeterlidir. Klasörde tek Excel varsa kendiliğinden açılır; birden fazlaysa
+  asistan hangisi olduğunu sorar.
+- Onaylanan her değişiklik **o anda dosyanın kendisine** yazılır:
+  - Klasörde yedek dosyası oluşmaz. Geri alma için önceki haller uygulamanın kendi kaydında
+    (`%USERPROFILE%\.muhasebe_asistani`) tutulur; uygulama kapanıp açılsa da **Geri al** çalışır.
   - Başlık satırları, formüller, biçimler ve dokunulmayan sayfalar (ör. SUMIFS'li özet) aynen kalır.
-  - Yeni toplamlar `=SUM` formülüdür.
-  - **"İşlem Kaydı"** sayfasında her işlemin ne olduğu, hangi madde için yapıldığı ve kaç satırı etkilediği yazar.
-- Yüklenen orijinal dosya hiç değişmez.
+  - İcmal, hakediş, tevkifat listesi gibi yeni tablolar **aynı Excel'e yeni sayfa** olarak eklenir; toplamlar
+    `=SUM` formülüdür.
+  - **"İşlem Kaydı"** sayfasında her işlemin ne olduğu, hangi madde için yapıldığı ve kaç satırı etkilediği yazar;
+    sonraki günlerde yapılanlar alta eklenir.
+- **Geri al** dosyayı da önceki haline döndürür. Tek onayla birden çok işlem yapıldıysa yalnızca sonuncusunu mu,
+  hepsini mi geri alacağınızı sorar (sohbete "hepsini geri al" da yazılabilir).
+- Dosya Excel'de açıkken kaydedilemez; asistan bunu söyler, dosyayı kapatınca bir sonraki adımda ya da
+  **Şimdi kaydet** ile kaydeder. Excel'de değiştirip kaydettiğiniz dosyanın son hali bir sonraki mesajda yeniden
+  okunur.
+- `.xls` ve `.csv` dosyalarına doğrudan yazılamadığı için değişiklikler yanlarına aynı adla `.xlsx` olarak kaydedilir.
+
+**Bağlı iki dosya**
+- Bir Excel'de kişi (ya da firma, proje) başına birçok satır varsa asistan bunları **ikinci bir Excel'de tek satıra**
+  indirir: işlem sayısı, işlem türleri ve tutar toplamları. İkinci dosya boş olabilir; içinde yalnızca sütun
+  başlıkları varsa o başlıklar doldurulur.
+- İki dosya bağlı kalır: birinci dosya Excel'de kaydedilince ya da asistan onu değiştirince ikincisi birkaç saniye
+  içinde yeniden hesaplanır. Bunun için **uygulama açık olmalıdır**; kapalıyken yapılan değişiklikler açılınca işlenir.
+- Yön tektir (işlemler → özet). İkinci dosyanın rakamları elle değiştirilirse sonraki güncellemede yeniden
+  hesaplanır; elle eklenen sütunlar (ör. "Not") korunur.
+- İkinci dosya o sırada Excel'de açıksa Windows yazmaya izin vermez; kapatılınca kendiliğinden yazılır.
+- Büyük/küçük harf ve boşluk farkı aynı kişi sayılır; sicil/kimlik sütunu varsa aynı adlı iki kişi ayrı kalır.
+- Bağlantı sol menüden **Bağlantıyı kaldır** ile kesilir.
 
 **Arayüz**
-- **İlk açılış:** Karşılama ekranında **"Örnek dosyalarla dene"** düğmesi var.
+- Ekranda yalnızca sohbet vardır; sonucu Excel'de açıp kontrol edersiniz. Sol menüde çalışma klasörü ve içindeki
+  dosyalar görünür.
+- **İlk açılış:** **Klasör seç** (Windows klasör penceresi), klasör yolunu elle yazma ve **"Örnek klasörle dene"**.
+- **Excel'de aç:** İş bitince dosya tek tıkla açılır; yeni bir değişiklik istemeden önce Excel'de kapatın.
 - **Hızlı eylem düğmeleri:** Duruma göre değişir; ör. "Yazıyı özetle", "Kalan maddeleri uygula", "Neler yapıldı?".
-- **Görünüm:** Yan yana, alt alta, yalnız sohbet ya da yalnız tablo seçilebilir; tabloda arama yapılabilir.
-  Son işlemde değişen hücreler sarı görünür.
-- **Otomatik kayıt:** Sayfa yenilense veya tarayıcı kapansa da kaldığınız yerden devam edersiniz; bekleyen onay ve
-  geri alma geçmişi de korunur.
+- **Otomatik kayıt:** Sayfa yenilense veya tarayıcı kapansa da sohbete kaldığınız yerden devam edersiniz; bekleyen
+  onay ve geri alma geçmişi de korunur.
 
 ---
 
@@ -133,21 +163,22 @@ Windows'ta Türkçe metin tanıma dil paketi gerekir. Türkçe Windows'ta genell
 
 ## Kullanım
 
-1. **Dosyaları ekleyin.** Soldaki alana sürükleyin ya da sohbet kutusundaki 📎 ile ekleyin. Fotoğraf da olur.
-2. **Ne istediğinizi yazın** ya da hazır düğmelere basın. Tipik akış:
+1. **Klasörü seçin.** Excel'in ve gelen yazının bulunduğu klasörü **Klasör seç** ile bir kez seçin. Sol menüde
+   klasördeki dosyalar listelenir.
+2. **Ne istediğinizi yazın** ya da hazır düğmelere basın; dosyanın adını anmanız yeterli. Tipik akış:
    - "Yazıyı özetle, bizden ne isteniyor?" → maddeler ve son tarih listelenir.
-   - "Yazıda istenenlerin hepsini yap" → **Onayla**. Her silme, taşıma veya dağıtımda ne değişeceği gösterilir ve
-     yeniden **Onayla / Vazgeç** sorulur.
-3. **Kontrol edin.** Sağdaki sekmelerde şunlar var:
-   - **Tablolar:** Değişen hücreler sarı görünür.
-   - **İş listesi:** Her madde ve sonucu.
-   - **İşlem kaydı:** Hangi işlem, hangi madde, kaç satır.
-   - **Belgeler:** Okunan yazının metni ve görseli.
-4. **Düzeltin.** Beğenmediğiniz yeri yazın, ya da **↩ Geri al** ile bir önceki hale dönün.
-5. **İndirin.** **⬇ Excel olarak indir**.
+   - "Yazıda istenenlerin hepsini yap" → maddeleri inceleyip **bir kez Onayla**; maddelerin hepsi ayrıca sorulmadan
+     sırayla uygulanır. Yazıda olmayan bir oran gerekirse yalnızca o sorulur.
+   - Tek başına verilen silme, taşıma, dağıtım isteklerinde ne değişeceği gösterilir ve **Onayla / Vazgeç** sorulur.
+   - "giderler_2026 dosyasındaki mükerrer kayıtları sil", "mutabakat dosyasında farkları bul".
+3. **Excel'de kontrol edin.** Her onaydan sonra cevabın altında "💾 … kaydedildi" yazar. Dosyayı Excel'de açın;
+   yapılanlar **İşlem Kaydı** sayfasında yazılıdır. Dosya Excel'de açıksa yeni hali görmek için kapatıp yeniden açın.
+4. **Düzeltin.** Beğenmediğiniz yeri yazın, ya da **Geri al** ile bir önceki hale dönün (dosya da döner). İş
+   listesinden sonra **Hepsini geri al** seçeneği dosyayı liste uygulanmadan önceki haline döndürür.
 
 **İpuçları**
-- Her yeni iş için sol menüden **🧹 Yeni iş başlat** ile temiz başlayın; bu, kayıtlı çalışmayı da siler.
+- Her yeni iş için sol menüden **Yeni iş başlat** ile temiz başlayın; sohbet temizlenir, klasördeki dosyalar
+  olduğu gibi kalır.
 - Oran gerektiren işlerde (tevkifat, kâr…) oran yazıda veya mesajınızda yoksa asistan tahmin etmez, size sorar.
 - Onay ekranındaki metni okuyun: asistan yanlış anlamışsa **Vazgeç** deyin, hiçbir şey değişmez.
 
@@ -176,12 +207,12 @@ Python kodu yapar. Modelin yanılabileceği noktalara deterministik korumalar ko
 ## Örnek dosyalar ve test
 
 - **`ornek_veriler/test_paketi/`**: Elle denemek için hayali dosyalar. Ne yazacağınız ve beklenen rakamlar
-  [`TEST_REHBERI.md`](ornek_veriler/test_paketi/TEST_REHBERI.md) dosyasındadır. Senaryolar:
-  - Bakanlık yazısı (Word, PDF, taranmış PDF, fotoğraf).
-  - Farklı sütun adları.
-  - Banka mutabakatı.
-  - 5.000 satır.
-- **Hızlı testler** (modelsiz, yaklaşık 20 sn):
+  [`TEST_REHBERI.md`](ornek_veriler/test_paketi/TEST_REHBERI.md) dosyasındadır. Asistan dosyaları yerinde
+  değiştirdiği için denemeden önce `1_bakanlik_yazisi` klasörünü başka bir yere kopyalayıp kopyayı seçin. İçinde bir gider
+  listesi ve bakanlık yazısının dört hali (Word, PDF, taranmış PDF, fotoğraf) vardır.
+- **İki Excel örnekleri:** `python scripts\iki_dosya_ornekleri_olustur.py <klasör>` yedi örnek klasör ve
+  `BEKLENEN_SONUCLAR.txt` dosyasını üretir.
+- **Hızlı testler** (modelsiz, yaklaşık 1,5 dk):
   ```powershell
   C:\venvs\muhasebe\Scripts\python -m pytest
   ```
@@ -191,7 +222,7 @@ Python kodu yapar. Modelin yanılabileceği noktalara deterministik korumalar ko
   ```
 - **Test verisini yeniden üretme:** `python scripts\kabul_verisi_olustur.py` ve `python scripts\test_paketi_olustur.py`.
 
-Testler sizin kayıtlı çalışmanıza dokunmaz; geçici bir kayıt klasörü kullanır.
+Testler sizin kayıtlı çalışmanıza ve klasörlerinize dokunmaz; geçici klasörler kullanır.
 
 ---
 
@@ -202,7 +233,7 @@ Tarayıcı (Streamlit arayüzü, app.py)
    │  mesaj / Onayla / Vazgeç / Geri al
    ▼
 Oturum (muhasebe/oturum.py) ── kayıt (kayit.py, %USERPROFILE%\.muhasebe_asistani)
-   │                │
+   │                ├─ Çalışma klasörü (klasor.py): dosyayı bul ve aç, dosyaya yaz
    │                └─ Planlayıcı (planlayici.py): yazıdan maddeler + son tarih, adım adım yürütme
    ▼
 Ajan (agent.py) ──► Ollama (qwen3:8b, yerel) : yalnızca araç ve ayar seçer
@@ -211,24 +242,27 @@ Ajan (agent.py) ──► Ollama (qwen3:8b, yerel) : yalnızca araç ve ayar se�
 Araçlar (tools.py, alan_araclari.py, rapor.py) ─ onay/önizleme (onay.py), formül dili (ifade.py)
    │
    ▼
-Çalışma kitabı (calisma.py) ──► Excel çıktısı (excel_io.py, orijinal dosya üzerine)
+Çalışma kitabı (calisma.py) ──► Excel dosyası (excel_io.py, klasördeki dosyanın üzerine)
    ▲
 Okuyucular: Excel (excel_okuyucu.py), Word/PDF/CSV (okuyucu.py), OCR (ocr.py + Windows OCR)
 ```
 
 | Dosya | Görevi |
 |---|---|
-| `app.py` | Arayüz: sohbet, onay kartı, hızlı eylemler, görünümler, tablolar, indirme |
-| `muhasebe/oturum.py` | Mesaj, onay, vazgeç, plan yürütme, geri al, durum raporu |
+| `app.py` | Arayüz: klasör seçimi, sohbet, onay kartı, hızlı eylemler, geri al |
+| `muhasebe/oturum.py` | Mesaj, onay, vazgeç, plan yürütme, geri al, durum raporu; dosyaları açma ve kaydetme |
+| `muhasebe/klasor.py` | Klasördeki dosyalar, mesajda anılan dosyayı bulma, güvenli yazma, klasör penceresi |
 | `muhasebe/agent.py` | Model ile konuşma, araç seçimi, cevap denetimleri, soru/iş ayrımı |
 | `muhasebe/planlayici.py` | Yazıdan madde, son tarih ve talimat çıkarma; iş listesi |
 | `muhasebe/alan_araclari.py` | Mükerrer, taşıma, dağıtım, icmal, tevkifat, hakediş, karşılaştırmalar |
+| `muhasebe/baglanti.py` | İki Excel'i bağlama: kişi başına tek satır özet ve yeniden hesaplama |
 | `muhasebe/tools.py`, `rapor.py` | Genel tablo araçları; araç çalıştırıcı (kopya → onay → kayıt) |
 | `muhasebe/onay.py` | Bir işlemin neyi değiştireceğini bulma, onay metni |
 | `muhasebe/calisma.py` | Sayfalar, belgeler, geri alma geçmişi, işlem kaydı |
-| `muhasebe/excel_okuyucu.py`, `excel_io.py` | Excel'i yeriyle okuma; orijinal üzerine yazma |
+| `muhasebe/excel_okuyucu.py`, `excel_io.py` | Excel'i yeriyle okuma; dosyanın kendi yapısını koruyarak yazma |
 | `muhasebe/okuyucu.py`, `ocr.py` | Word/PDF/CSV/görsel okuma, Windows OCR |
 | `muhasebe/ifade.py`, `kod.py` | Güvenli formül dili; denetimli son çare kod |
+| `muhasebe/stil.css` | Arayüzün görünümü (renkler, boşluklar); tema `.streamlit/config.toml` içinde |
 | `muhasebe/kayit.py` | Çalışmanın bilgisayara kaydı ve geri yüklenmesi |
 | `kurulum.bat`, `paketle.bat`, `Muhasebe Asistani.bat` | Kurulum, taşıma paketi, başlatma |
 
@@ -242,7 +276,7 @@ Ortam değişkenleriyle değiştirilir:
 |---|---|---|
 | `MUHASEBE_MODEL` | `qwen3:8b` | Ollama modeli |
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama adresi |
-| `MUHASEBE_BAGLAM` | `12288` | Bağlam penceresi (token); ekran kartı belleği yetiyorsa artırın |
+| `MUHASEBE_BAGLAM` | `28000` | Bağlam penceresi (token); küçük ekran kartında hız için düşürülebilir (ör. `12288`) |
 | `MUHASEBE_ZAMAN_ASIMI` | `300` | Tek bir model cevabı için en fazla bekleme (sn) |
 | `MUHASEBE_MAKS_ADIM` | `30` | Bir mesajda en fazla araç çağrısı turu |
 | `MUHASEBE_GECMIS_TUR` | `8` | Modele verilen önceki sohbet turu sayısı |
@@ -261,9 +295,16 @@ başlatmak bağlam belleğini yaklaşık yarıya indirir ve modelin ekran kartı
 - **Model:** Küçük bir yerel model (8B) kullanılıyor. Görülen hata türleri korumalarla kapatıldı, ancak hiç denenmemiş
   bir istekte asistan yine yanılabilir. Bu durumda "yapamadım" der veya onay ekranında ne değişeceğini gösterir.
   Onaylamadan önce okuyun.
-- **Hız:** Basit bir istek 5–30 sn, 6 maddelik bir yazının tamamı yaklaşık 1,5 dk sürer (8 GB ekran kartında).
-- **Excel'deki grafik ve resimler:** İndirilen dosyada korunmaz (openpyxl sınırı).
-- **Durdur düğmesi:** O anki yapay zekâ adımı bitince durur, adımı ortasında kesmez.
+- **Hız:** 8 GB ekran kartında 28.000 bağlamla model kısmen işlemcide çalışır; aynı adım 12.288'e göre yaklaşık
+  2,5 kat uzun sürer. Yukarıdaki hız ipucundaki Ollama ayarı bu farkın çoğunu kapatır.
+- **Excel'deki grafik, resim ve pivot tablolar:** Dosya kaydedilirken korunmaz (openpyxl sınırı). Böyle bir
+  dosyada çalışırsanız bunlar kaybolur ve **Geri al** da onları geri getirmez (klasörde yedek dosyası tutulmaz).
+  Grafikli dosyalarda bir kopya üzerinde çalışmanız önerilir.
+- **Excel'de açık dosya:** Kaydedilemez; önce Excel'de kapatın. Excel'de açıkken kaydedilen değişikliği görmek için
+  dosyayı kapatıp yeniden açın.
+- **Alt klasörler:** Yalnızca seçilen klasörün kendisindeki dosyalar görülür.
+- **Durdur düğmesi:** Süren adım yapay zekâ cevabını verince kesilir; hemen durmayabilir. Tamamlanan maddeler dosyada
+  kalır, "devam" yazınca kalanlar uygulanır.
 - **Erişilebilirlik:** Streamlit'in ekran okuyucuya yönelik birkaç gizli etiketi İngilizcedir.
 - **Platform:** Yalnızca Windows'ta denenmiştir. Windows OCR, kurulum betikleri ve kısayol Windows'a özgüdür.
 

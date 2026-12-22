@@ -8,9 +8,9 @@ OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 MODEL = os.getenv("MUHASEBE_MODEL", "qwen3:8b")
 # Bir talimat için modelin en fazla kaç araç çağrısı turu yapabileceği
 MAKS_AJAN_ADIMI = int(os.getenv("MUHASEBE_MAKS_ADIM", "30"))
-# Modelin bağlam penceresi (token). 8 GB ekran kartında modelin tamamen
-# ekran kartına sığması için 12K; daha fazla bellek varsa artırılabilir.
-BAGLAM = int(os.getenv("MUHASEBE_BAGLAM", "12288"))
+# Modelin bağlam penceresi (token). 8 GB ekran kartında bir kısmı işlemciye taşar ve yavaşlar; hız için README'deki
+# Ollama bellek ayarı açılabilir ya da bu değer düşürülebilir (12288 karta daha çok sığar).
+BAGLAM = int(os.getenv("MUHASEBE_BAGLAM", "28000"))
 # Modelin "düşünme" modu: daha iyi plan, ama daha yavaş.
 DUSUNME = os.getenv("MUHASEBE_DUSUNME", "0") == "1"
 # Görsel (fotoğraf, ekran görüntüsü, taranmış PDF) okumak için yerel görsel model
